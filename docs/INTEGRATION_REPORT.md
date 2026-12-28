@@ -11,6 +11,8 @@ Checks the orchestrator ran itself, with what they showed. CI has never run on G
 | 2026-12-28 | Token issued by the API used on the marketing service | accepted; 401 without it |
 | 2026-12-28 | Application database role in the container | not superuser, does not bypass row security |
 | 2026-12-28 | Backup in the container, restore to a new database, sign in on it | works |
+| 2026-12-28 | Web: lint, types, build, unit tests | pass, 69 tests |
+| 2026-12-28 | `smoke/live.mjs` on the full compose stack (production build, secure cookies): workflows 1, 2 and sandbox 5 | 17 of 17 at desktop width (twice) and phone width; journal balanced, no negative stock, no server errors |
 
 ## Defects found while integrating
 | Defect | Fix |
@@ -23,6 +25,8 @@ Checks the orchestrator ran itself, with what they showed. CI has never run on G
 | `.env.marketing` and backups could have been committed | ignored by git and Docker |
 | Backup files were readable by every user of the machine | owner only |
 | CI skipped web lint and tests, and compared `openapi.json` byte for byte | corrected; not yet run on GitHub |
+| Web forms violated the content security policy (blocked, no effect on users) | zod runs without generated code |
+| Credit notes made before migration 0006 count as advance twice | none needed: nothing was deployed before 0006 |
 
 ## Not verified
-Web container; browser workflows; offline engine against the real server; Android and Windows builds; any real provider.
+New web screens in the dark theme and with the accessibility scan; offline engine against the real server; Android and Windows builds; any real provider.

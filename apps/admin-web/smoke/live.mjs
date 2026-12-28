@@ -115,6 +115,13 @@ async function step(name, run) {
     });
 }
 
+/** The page refetches after a write, so wait for the figure; a wrong one still fails. */
+async function figureIs(label, value) {
+  const until = Date.now() + 5_000;
+  while ((await figure(label)) !== value && Date.now() < until) await page.waitForTimeout(100);
+  assert.equal(await figure(label), value);
+}
+
 await step("register", async () => {
   expected = [/^401 POST \/auth\/refresh/];
   await page.goto(`${base}/register`);
@@ -194,7 +201,7 @@ await step("purchase, receive and pay the supplier", async () => {
   await press("Receive goods");
   await said("Goods received");
   await openRow("/suppliers", "Rasayan Works");
-  assert.equal(await figure("We owe"), "₹11,000.00");
+  await figureIs("We owe", "₹11,000.00");
   await press("Pay supplier");
   await fill("Amount", "3000", dialog);
   await press("Record payment to supplier", dialog);
@@ -246,7 +253,7 @@ await step("order at the channel price, invoice, dispatch, overpay", async () =>
   await sees("₹795.00 more than is due", dialog);
   await press("Record payment", dialog);
   await said("Payment recorded");
-  assert.equal(await figure("Amount due"), "₹0.00");
+  await figureIs("Amount due", "₹0.00");
 });
 
 await step("advance on the customer, refund capped", async () => {
@@ -279,7 +286,7 @@ await step("use the advance on a new invoice", async () => {
   await sees("The customer has ₹700.00 in advance");
   await press("Use ₹700.00 for this invoice");
   await said("₹700.00 of the advance used");
-  assert.equal(await figure("Amount due"), "₹182.00");
+  await figureIs("Amount due", "₹182.00");
 });
 
 await step("return splits between the invoice and the advance", async () => {
@@ -288,7 +295,7 @@ await step("return splits between the invoice and the advance", async () => {
   await fill("Reason", "Damaged seal", dialog);
   await press("Create credit note", dialog);
   await said("added to the customer's advance");
-  assert.equal(await figure("Amount due"), "₹0.00");
+  await figureIs("Amount due", "₹0.00");
   await open("/credit-notes");
   await sees(/to advance$/);
   await openRow("/customers", "Shree Distributors");
