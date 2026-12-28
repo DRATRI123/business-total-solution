@@ -2,7 +2,7 @@ mod common;
 mod sales_support;
 use std::time::Duration;
 
-use businessos_domain::numbering::document_no;
+use businessos_domain::numbering::{document_no, fiscal_year};
 use common::TestApp;
 use rust_decimal::dec;
 use sales_support::{Shop, d, id, line, order};
@@ -62,6 +62,7 @@ async fn a_field_day_is_applied_in_order_and_once(pool: PgPool) {
     assert_eq!(codes(&r), ["applied"; 4], "{r:?}");
     assert_eq!(r[0]["document_no"], "C00001");
     assert_eq!((r[1]["record_id"].clone(), r[1]["document_no"].is_string()), (o["id"].clone(), true));
+    assert_eq!((d(&r[1]["grand_total"]), r[3]["grand_total"].is_null()), (dec!(224), true));
     assert_eq!(push(&mr, &batch).await, r);
     let sql = "SELECT (SELECT count(*) FROM sales_orders) + 10 * (SELECT count(*) FROM visits) + 100 * (SELECT count(*) FROM payments)";
     assert_eq!(shop.count(sql).await, 111);
@@ -204,15 +205,23 @@ async fn offline_bills_through_sync(pool: PgPool) {
             ),
         )
     };
-    let good = bill("110");
-    let body = json!({"device_id": till["id"], "mutations": [bill("111"), good, bill("110")]});
+    // The client retries a refused bill under a new mutation id, keeping its record id and number.
+    let refused = bill("111");
+    let mut good = mutation("pos_sale.create", refused["payload"].clone());
+    good["payload"]["offline"]["grand_total"] = json!("110");
+    good["payload"]["tenders"][0]["amount"] = json!("110");
+    let body = json!({"device_id": till["id"], "mutations": [refused, good, bill("110")]});
     let r = cashier.post("/sync/push", body.clone()).await;
     let results = r["results"].as_array().unwrap();
     assert_eq!(codes(results), ["VALIDATION_FAILED", "applied", "DUPLICATE"]);
     assert_eq!(results[1]["warnings"].as_array().unwrap().len(), 2);
-    assert_eq!(results[1]["document_no"], json!(no));
+    assert_eq!((&results[1]["document_no"], d(&results[1]["grand_total"])), (&json!(no), dec!(110)));
     assert_eq!(cashier.post("/sync/push", body).await, r);
     cashier.get(&format!("/invoices/{}", id(&good["payload"]["id"]))).await;
+    let devices = cashier.get("/sync/devices").await;
+    let mut tx = shop.tx().await;
+    let year = fiscal_year(businessos_server::kernel::today(&mut tx).await.unwrap());
+    assert_eq!(devices[0]["fiscal_year"], json!(year));
     shop.app.assert_books_consistent().await;
 }
 
@@ -235,7 +244,10 @@ async fn customers_created_offline_follow_the_credit_rules(pool: PgPool) {
         .collect();
     let r = push(&mr, &batch).await;
     assert_eq!(codes(&r), ["applied", "VALIDATION_FAILED", "applied", "DUPLICATE", "applied"]);
-    assert_eq!(r[4]["document_no"], "C00042");
+    assert_eq!(
+        (r[0]["document_no"].as_str(), r[4]["document_no"].as_str()),
+        (Some("C00001"), Some("C00002"))
+    );
     let pending =
         "SELECT count(*) FROM parties WHERE name = 'Dealer' AND status = 'pending' AND credit_limit = 0";
     assert_eq!(shop.count(pending).await, 1);
@@ -431,4 +443,53 @@ async fn stock_levels_devices_and_visits(pool: PgPool) {
     mr.fails("POST", "/visits", Some(hidden), 404, "NOT_FOUND").await;
     let warehouse = app.as_role("Warehouse").await;
     warehouse.fails("GET", "/visits", None, 403, "FORBIDDEN").await;
+}
+
+#[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
+async fn refused_records_can_be_sent_again(pool: PgPool) {
+    let shop = Shop::new(pool).await;
+    let a = shop.product("Tonic", "0", "100", false).await;
+    let c = shop.customer("Medico", "24", None, 0).await;
+    let mr = shop.app.as_role("Medical Representative").await;
+    let send = async |kind: &str, bad: Value, good: Value| {
+        assert_eq!(bad["id"], good["id"]);
+        let r = push(&mr, &[mutation(kind, bad), mutation(kind, good.clone())]).await;
+        assert_ne!(r[0]["status"], "applied", "{r:?}");
+        assert_eq!((r[1]["status"].as_str(), &r[1]["record_id"]), (Some("applied"), &good["id"]), "{r:?}");
+    };
+    let good = with_id(order(c, vec![line(a, "1")]));
+    let mut bad = good.clone();
+    bad["items"][0]["discount_percent"] = json!("5");
+    send("order.create", bad, good).await;
+    let good = with_id(json!({"direction": "in", "party_id": c, "method": "cash", "amount": "5"}));
+    let mut bad = good.clone();
+    bad["amount"] = json!("0");
+    send("payment.create", bad, good).await;
+    let good = new_customer("Again");
+    let mut bad = good.clone();
+    bad["phone"] = json!("12");
+    send("customer.create", bad, good).await;
+    let good = visit(c);
+    let mut bad = good.clone();
+    bad["purpose"] = json!("");
+    send("visit.create", bad, good).await;
+    shop.app.assert_books_consistent().await;
+}
+
+#[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
+async fn pulled_customers_carry_the_current_balance(pool: PgPool) {
+    let shop = Shop::new(pool).await;
+    let app = &shop.app;
+    let a = shop.product("Tonic", "0", "100", false).await;
+    shop.stock(a, None, "5", "10").await;
+    let c = shop.customer("Medico", "24", None, 0).await;
+    let (cursor, ..) = pull_until(app, "", 100, |all| has(all, "customer", c)).await;
+    shop.invoiced(c, vec![line(a, "3")]).await;
+    app.post("/payments", json!({"direction": "in", "party_id": c, "method": "cash", "amount": "120"})).await;
+    let balance = |all: &[Value]| {
+        all.iter()
+            .rfind(|x| x["entity"] == "customer" && x["id"] == json!(c))
+            .map(|x| d(&x["data"]["outstanding"]))
+    };
+    pull_until(app, &cursor, 100, |all| balance(all) == Some(dec!(180))).await;
 }

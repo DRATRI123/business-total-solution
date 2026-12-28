@@ -14,9 +14,9 @@ use businessos_contracts::{
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
-use super::customers;
 use crate::{
     invoicing::pos,
+    parties::create_customer_record,
     payments,
     prelude::*,
     sales::{
@@ -33,6 +33,7 @@ const TIME_BUDGET: Duration = Duration::from_secs(15);
 struct Applied {
     record_id: Uuid,
     document_no: Option<String>,
+    grand_total: Option<Decimal>,
     warnings: Vec<String>,
 }
 
@@ -45,12 +46,14 @@ fn need_id(id: Option<Uuid>) -> ApiResult<Uuid> {
 }
 
 async fn run(tx: &mut Tx, s: &Session, m: &Mutation) -> ApiResult<Applied> {
-    let done = |record_id, document_no| Applied { record_id, document_no, warnings: vec![] };
+    let done =
+        |record_id, document_no| Applied { record_id, document_no, grand_total: None, warnings: vec![] };
     Ok(match m.kind {
         MutationKind::OrderCreate => {
             let input: OrderInput = parse(&m.payload)?;
             let id = need_id(input.id)?;
-            done(id, Some(sales::service::create(tx, s, &input).await?.order_no))
+            let order = sales::service::create(tx, s, &input).await?;
+            Applied { grand_total: Some(order.totals.grand_total), ..done(id, Some(order.order_no)) }
         }
         MutationKind::PosSaleCreate => {
             let input: PosSaleInput = parse(&m.payload)?;
@@ -58,7 +61,11 @@ async fn run(tx: &mut Tx, s: &Session, m: &Mutation) -> ApiResult<Applied> {
                 return Err(ApiError::field("offline", "is required for a synced bill"));
             }
             let sale = pos::sell(tx, s, &input).await?;
-            Applied { warnings: sale.warnings, ..done(input.id, Some(sale.invoice.invoice_no)) }
+            Applied {
+                grand_total: Some(sale.invoice.totals.grand_total),
+                warnings: sale.warnings,
+                ..done(input.id, Some(sale.invoice.invoice_no))
+            }
         }
         MutationKind::PaymentCreate => {
             let input: PaymentInput = parse(&m.payload)?;
@@ -73,7 +80,7 @@ async fn run(tx: &mut Tx, s: &Session, m: &Mutation) -> ApiResult<Applied> {
         }
         MutationKind::CustomerCreate => {
             let input: NewCustomer = parse(&m.payload)?;
-            done(input.id, Some(customers::create(tx, s, &input).await?))
+            done(input.id, Some(create_customer_record(tx, s, input.id, input.customer).await?.code))
         }
     })
 }
@@ -110,6 +117,7 @@ async fn stored(tx: &mut Tx, s: &Session, id: Uuid) -> ApiResult<Option<Mutation
         status: text_enum(&r.status)?,
         record_id: result["record_id"].as_str().and_then(|v| v.parse().ok()),
         document_no: result["document_no"].as_str().map(str::to_owned),
+        grand_total: result["grand_total"].as_str().and_then(|v| v.parse().ok()),
         error_code: r.error_code,
         error_message: r.error_message,
         warnings: r.warnings,
@@ -123,6 +131,7 @@ fn rejection(id: Uuid, e: &ApiError) -> MutationResult {
         status: MutationStatus::Rejected,
         record_id: None,
         document_no: None,
+        grand_total: None,
         error_code: Some(detail.code),
         error_message: Some(detail.message.replace('\0', "")),
         warnings: vec![],
@@ -160,7 +169,7 @@ async fn store(
     .bind(r.status.as_str())
     .bind(&r.error_code)
     .bind(&r.error_message)
-    .bind(applied.then(|| json!({"record_id": r.record_id, "document_no": r.document_no})))
+    .bind(applied.then(|| json!({"record_id": r.record_id, "document_no": r.document_no, "grand_total": r.grand_total})))
     .bind(&r.warnings)
     .bind(clamp_instant(m.created_at))
     .execute(&mut **tx)
@@ -186,6 +195,7 @@ async fn decide(
                 status: MutationStatus::Applied,
                 record_id: Some(a.record_id),
                 document_no: a.document_no,
+                grand_total: a.grand_total,
                 error_code: None,
                 error_message: None,
                 warnings: a.warnings,

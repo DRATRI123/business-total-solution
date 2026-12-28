@@ -19,13 +19,13 @@ struct Row {
 }
 
 async fn load(tx: &mut Tx, id: Option<Uuid>) -> ApiResult<Vec<Device>> {
-    let year = fiscal_year(today(tx).await?);
+    let fiscal_year = fiscal_year(today(tx).await?);
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT d.id, d.code, d.name, d.warehouse_id, d.is_active, coalesce(q.last_no, 0) AS last_invoice_serial
          FROM devices d LEFT JOIN document_sequences q ON q.organization_id = d.organization_id AND q.series = d.code AND q.fiscal_year = $1
          WHERE $2::uuid IS NULL OR d.id = $2 ORDER BY d.created_at, d.code",
     )
-    .bind(year)
+    .bind(&fiscal_year)
     .bind(id)
     .fetch_all(&mut **tx)
     .await?;
@@ -37,6 +37,7 @@ async fn load(tx: &mut Tx, id: Option<Uuid>) -> ApiResult<Vec<Device>> {
             name: r.name,
             warehouse_id: r.warehouse_id,
             is_active: r.is_active,
+            fiscal_year: fiscal_year.clone(),
             last_invoice_serial: r.last_invoice_serial,
         })
         .collect())

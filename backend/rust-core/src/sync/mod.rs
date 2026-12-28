@@ -1,6 +1,5 @@
 use crate::prelude::*;
 
-mod customers;
 mod devices;
 mod pull;
 mod push;
