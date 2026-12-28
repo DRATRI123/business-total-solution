@@ -11,3 +11,4 @@
 | 7 | GST rates are data on products, not constants. | Rates change by notification. |
 | 8 | No Redis and no Go service yet. | Nothing needs them (see scaling limits in ARCHITECTURE.md). |
 | 9 | Goods receipt also books the supplier bill. | Matches how small distributors work; split later if bills arrive separately. |
+| 10 | Pull cursors carry a database epoch (`epoch:txid:seq`); a restore changes it and clients get SYNC_RESET. Affects agents 05, 06. | Transaction ids restart in a restored cluster, so old cursors would silently skip changes. |

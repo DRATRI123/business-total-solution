@@ -22,6 +22,7 @@
 | 404 | NOT_FOUND | also for records of another organization, or not visible to the caller |
 | 409 | DUPLICATE, VERSION_CONFLICT, INVALID_STATE, IDEMPOTENCY_MISMATCH | |
 | 409 | INSUFFICIENT_STOCK, CREDIT_LIMIT_EXCEEDED, CUSTOMER_NOT_APPROVED | business refusals |
+| 409 | SYNC_RESET | the pull cursor belongs to a database that has since been restored; drop the cursor and resync fully |
 | 409 | RETRY | lock contention; safe to retry |
 | 422 | VALIDATION_FAILED | `fields` maps field to problem |
 | 429 | RATE_LIMITED | |
