@@ -29,6 +29,7 @@ pub fn run() {
             commands::sign_in,
             commands::sign_out,
             commands::sync_status,
+            commands::waiting_days,
             commands::sync_now,
             commands::scan,
             commands::search_catalog,

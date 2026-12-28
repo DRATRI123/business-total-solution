@@ -482,18 +482,57 @@ try {
     await sees("Nothing was refused");
   });
 
+  // Saved through the app's own command, because the forms always use today.
+  const lateReceipt = (days) =>
+    inWindow("POST", "/execute/async", {
+      script: `window.__TAURI_INTERNALS__.invoke("save_record", { draft: arguments[0] }).then(...Array(2).fill(arguments[1]))`,
+      args: [
+        {
+          kind: "payment.create",
+          payload: {
+            id: crypto.randomUUID(),
+            direction: "in",
+            party_id: made["Anand Medical"].id,
+            method: "cash",
+            amount: "7",
+            paid_at: new Date(Date.now() - days * 86_400_000).toISOString(),
+          },
+        },
+      ],
+    });
+  await step("a receipt dated in a closed period is explained and corrected", async () => {
+    const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+    await api("PUT", "/accounting/closed-period", { closed_until: yesterday });
+    await lateReceipt(3);
+    await press("1 refused");
+    await sees("The office has closed the books for the date of this record.");
+    await shot("8-closed-period");
+    await press("Correct and send again");
+    const received = await find("field", "Received");
+    await js(
+      `const [e, now] = arguments;
+       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(e, now);
+       e.dispatchEvent(new Event("input", { bubbles: true }))`,
+      received,
+      new Date().toLocaleString("sv-SE", { timeZone: "Asia/Kolkata" }).slice(0, 16).replace(" ", "T"),
+    );
+    await press("Send again");
+    await sees("Saved on the server");
+    await gone("refused");
+  });
+
   await step("a field representative gets only the field screens", async () => {
     const role = (await api("GET", "/roles")).find(
       (r) => r.permissions.includes("visits.create") && !r.permissions.includes("*"),
     );
-    const rep = { email: "ravi@example.test", full_name: "Ravi Shah", password, role_id: role.id };
-    await api("POST", "/users", { ...rep, phone: null, territory_id: null });
+    made.rep = { email: "ravi@example.test", full_name: "Ravi Shah", password, role_id: role.id };
+    Object.assign(made.rep, await api("POST", "/users", { ...made.rep, phone: null, territory_id: null }));
     await press("Asha Patel");
     await press("Sign out");
     await sees("You need an internet connection to sign in again.");
     await press("Sign out");
     await sees("Server address");
-    await fill("Email", rep.email);
+    await fill("Email", made.rep.email);
     await fill("Password", password);
     await press("Sign in");
     await press("Customers");
@@ -504,6 +543,32 @@ try {
     await sees("This page is not available for your role");
     await go("/records");
     await sees("Nothing here");
+  });
+
+  await step("a receipt older than 31 days is explained", async () => {
+    await api("PUT", "/accounting/closed-period", { closed_until: null });
+    await lateReceipt(40);
+    await press("1 refused");
+    await sees("This record reached the server too late for your role.");
+  });
+
+  await step("a new role brings its screens and records without looking like an error", async () => {
+    const role = (await api("GET", "/roles")).find((r) => r.permissions.includes("*"));
+    await api("PUT", `/users/${made.rep.id}`, { ...made.rep, password: null, role_id: role.id, is_active: true });
+    await js(`window.seen = new Set();
+      new MutationObserver(() => seen.add(document.querySelector("[aria-label=Sync] [role=status]")?.textContent))
+        .observe(document.body, { subtree: true, childList: true, characterData: true })`);
+    // What the end of the 15 minutes of an access token does: the app renews its session and gets the new profile.
+    server.kill();
+    server = run(join(target, "businessos-server"), ["serve"], env);
+    await until("server", () => fetch(`http://127.0.0.1:${SERVER}/`));
+    await press("Sync now");
+    await until("new role", async () => {
+      return js("return [...document.querySelectorAll('nav a')].some(a => a.textContent === 'Counter')");
+    });
+    await sees("Online");
+    console.log("      sync bar:", await js("return [...seen].filter(Boolean).join(' > ')"));
+    assert(!(await js("return seen.has('Sync does not work')")));
     await closeApp();
   });
 } finally {

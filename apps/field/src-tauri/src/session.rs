@@ -8,10 +8,11 @@ use std::{
 };
 
 use businessos_offline_core::{
-    Error, HttpOptions, HttpTransport, Identity, Store, SyncConfig, SyncEngine, SyncStatus, Transport,
-    TransportError,
+    DocumentFilter, DocumentStatus, Error, HttpOptions, HttpTransport, Identity, Store, SyncConfig,
+    SyncEngine, SyncStatus, Transport, TransportError,
     contracts::{auth::Me, sync::Device},
 };
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use tokio::{sync::Notify, task::JoinHandle};
 
@@ -78,6 +79,25 @@ fn normalize(server: &str) -> Result<String> {
     let server = server.trim();
     let url = if server.contains("://") { server.to_owned() } else { format!("https://{server}") };
     Ok(Identity::new(&url, Default::default(), Default::default())?.server().to_owned())
+}
+
+/// Age in days of the oldest record the server has not accepted: it refuses bills and receipts that are too old.
+pub fn waiting_days(store: &Store, status: &SyncStatus, now: DateTime<Utc>) -> Result<Option<i64>> {
+    let mut oldest = None;
+    for (status, count) in
+        [(DocumentStatus::Pending, status.pending), (DocumentStatus::Rejected, status.rejected)]
+    {
+        // Newest first, so the oldest is the last one.
+        let Some(offset) = u32::try_from(count).ok().and_then(|n| n.checked_sub(1)) else { continue };
+        let last = store.documents(&DocumentFilter {
+            status: Some(status),
+            limit: Some(1),
+            offset,
+            ..Default::default()
+        })?;
+        oldest = oldest.into_iter().chain(last.first().map(|d| d.created_at)).min();
+    }
+    Ok(oldest.map(|at| (now - at).num_days()))
 }
 
 impl App {

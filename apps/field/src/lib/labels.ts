@@ -122,15 +122,36 @@ export function explain(e: unknown): string {
 
 /** Why the server refused a record, and what helps. */
 export function refusal(r: LocalRecord): { reason: string; help: string } {
+  const message = r.error_message ?? "The server gave no reason";
   // "items[0].variant_id: Triphala is not active" says enough without the path.
-  const reason = sentence((r.error_message ?? "The server gave no reason").replace(/^\w+\[\d+\][\w.]*: /, ""));
+  const reason = sentence(message.replace(/^\w+\[\d+\][\w.]*: /, ""));
+  const isBill = r.kind === "pos_sale.create";
   if (r.affected_by.length)
     return {
       reason: "The record it belongs to was refused or discarded.",
       help: "Correct that one first and then send this again. If that one was discarded, correct or discard this too.",
     };
   switch (r.error_code) {
+    case "PERIOD_CLOSED":
+      return {
+        reason: "The office has closed the books for the date of this record.",
+        help: isBill
+          ? "The customer has the bill, so keep it. Ask the office to open the period again, then send it again unchanged."
+          : "Ask the office to open the period again, or which later date to use. Then correct it or send it again.",
+      };
     case "VALIDATION_FAILED":
+      if (message.startsWith("offline.invoice_no"))
+        return {
+          reason: "This bill number is far ahead of the last one the server has from this till.",
+          help: "Do not discard it: the customer has the bill. Ask the office to check this till.",
+        };
+      if (/^(offline\.billed_at|paid_at): is more than/.test(message))
+        return {
+          reason: "This record reached the server too late for your role.",
+          help: isBill
+            ? "The customer has the bill, so keep it. Ask the office to allow this user the accounts, then send it again unchanged."
+            : "Ask the office which date to use, then correct it.",
+        };
       return { reason, help: "Correct the record and send it again." };
     case "NOT_FOUND":
       return {

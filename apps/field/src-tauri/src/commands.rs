@@ -10,6 +10,7 @@ use businessos_offline_core::{
         sync::{Device, DeviceInput},
     },
 };
+use chrono::Utc;
 use rust_decimal::Decimal;
 use serde::Serialize;
 use tauri::State;
@@ -21,7 +22,7 @@ use crate::{
         self, CustomerView, FinishedSale, OrderQuote, Receipt, SaleQuote, SaleRequest, Settlement,
         TenderEntry,
     },
-    session::{App, AppState},
+    session::{self, App, AppState},
 };
 
 type Shared<'a> = State<'a, Arc<App>>;
@@ -45,6 +46,12 @@ pub async fn sign_out(app: Shared<'_>) -> Result<AppState> {
 #[tauri::command(async)]
 pub fn sync_status(app: Shared<'_>) -> Result<SyncStatus> {
     Ok(app.session()?.engine.status()?)
+}
+
+#[tauri::command(async)]
+pub fn waiting_days(app: Shared<'_>) -> Result<Option<i64>> {
+    let s = app.session()?;
+    session::waiting_days(&s.store, &s.engine.status()?, Utc::now())
 }
 
 #[tauri::command(async)]

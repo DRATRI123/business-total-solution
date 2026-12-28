@@ -9,11 +9,12 @@ use std::{
     time::Duration,
 };
 
+use businessos_domain::identity::is_gstin;
 use businessos_field::{
     error::Failure,
     sale::{SaleRequest, TenderEntry, complete_sale, quote_order, quote_sale, scan},
     secrets::Keystore,
-    session::App,
+    session::{App, Session, waiting_days},
 };
 use businessos_offline_core::{
     DocumentFilter, DocumentStatus, SyncState,
@@ -25,6 +26,7 @@ use businessos_offline_core::{
     },
 };
 use businessos_server::{AppState, app, config::Config, db::Db};
+use chrono::Utc;
 use rust_decimal::{Decimal, dec};
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -109,7 +111,8 @@ impl Server {
             }
         });
         let email = "owner@example.com".to_owned();
-        let body = json!({"organization_name": "Test Pharma", "state_code": "24", "gstin": null,
+        let gstin = ('0'..='9').chain('A'..='Z').map(|c| format!("24AAAAV0000A1Z{c}")).find(|g| is_gstin(g));
+        let body = json!({"organization_name": "Test Pharma", "state_code": "24", "gstin": gstin,
             "full_name": "Owner", "email": email, "password": PASSWORD});
         let mut s = Self { url, cable, token: String::new(), email };
         s.token = s.post("/auth/register", body).await["access_token"].as_str().unwrap().into();
@@ -401,9 +404,14 @@ async fn signing_out_keeps_unsent_records_for_the_next_sign_in(pool: PgPool) {
     let s = app.session().unwrap();
     until("session ended", || s.engine.status().unwrap().state == SyncState::Unauthorized).await;
     s.store.create_order(order()).unwrap();
+    let waited = |s: &Session| {
+        waiting_days(&s.store, &s.engine.status().unwrap(), Utc::now() + chrono::Duration::days(8)).unwrap()
+    };
+    assert_eq!(waited(&s), Some(8));
     app.sign_in(&server.url, &server.email, PASSWORD).await.unwrap();
     assert_eq!(app.session().unwrap().store.documents(&DocumentFilter::default()).unwrap().len(), 2);
     synced(&app).await;
+    assert_eq!(waited(&app.session().unwrap()), None);
     assert_eq!(orders().await, 2);
 }
 

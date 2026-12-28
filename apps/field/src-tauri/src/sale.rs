@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use businessos_domain::credit::CreditPosition;
+use businessos_domain::{credit::CreditPosition, gst::registration};
 use businessos_offline_core::{
     CatalogHit, Draft, Error, LocalCustomer, LocalDocument, Priced, PricedLine, Store,
     contracts::{
@@ -301,14 +301,15 @@ pub fn receipt(store: &Store, record: &LocalDocument, change: Decimal) -> Result
     if let Some(cash) = paid.iter_mut().find(|t| t.method == PaymentMethod::Cash) {
         cash.amount += change;
     }
+    let seller_gstin = match &warehouse {
+        Some(w) => registration((w.gstin.as_deref(), &w.state_code), (org.gstin.as_deref(), &org.state_code)),
+        None => org.gstin.as_deref(),
+    }
+    .map(str::to_owned);
     let home = warehouse.as_ref().is_none_or(|w| w.state_code == org.state_code);
     Ok(Receipt {
         seller: org.legal_name.filter(|n| !n.trim().is_empty()).unwrap_or(org.name),
-        seller_gstin: warehouse.as_ref().and_then(|w| w.gstin.clone()).or(if home {
-            org.gstin
-        } else {
-            None
-        }),
+        seller_gstin,
         seller_address: warehouse.and_then(|w| w.address).or(if home { org.address } else { None }),
         seller_phone: org.phone,
         bill_no: bill.invoice_no.clone(),

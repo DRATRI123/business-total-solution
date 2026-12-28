@@ -166,6 +166,7 @@ export function OrderPage({ record }: { record?: RecordOf<"order.create"> }) {
 
 export function PaymentPage({ record }: { record?: RecordOf<"payment.create"> }) {
   const old = record?.payload;
+  const tz = useTimezone();
   const { chosen, details, setPicked } = useCustomer(record);
   const save = useSave(record);
   const f = useForm(
@@ -174,11 +175,13 @@ export function PaymentPage({ record }: { record?: RecordOf<"payment.create"> })
       method: old?.method ?? "cash",
       reference: old?.reference ?? "",
       notes: old?.notes ?? "",
+      paid_at: old?.paid_at ? utcToZoned(new Date(old.paid_at), tz) : "",
     },
     async (v, id) => {
       const payload = {
         ...old,
         id,
+        paid_at: v.paid_at ? zonedToUtc(v.paid_at, tz) : null,
         direction: "in" as const,
         party_id: needCustomer(chosen),
         method: v.method,
@@ -206,6 +209,11 @@ export function PaymentPage({ record }: { record?: RecordOf<"payment.create"> })
         <Field label="Amount" error={f.error("amount")} required>
           <DecimalInput prefix="₹" {...f.bind("amount")} />
         </Field>
+        {record && (
+          <Field label="Received" error={f.error("paid_at")} required>
+            <Input type="datetime-local" {...f.bind("paid_at")} />
+          </Field>
+        )}
         <Field label="Paid by" required>
           <Select {...f.bind("method")} options={options(METHODS)} />
         </Field>

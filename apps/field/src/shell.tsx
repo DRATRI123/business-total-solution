@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { Link, NavLink, Outlet } from "react-router";
-import { APP, queryClient, refresh, useCan, useSession, useSyncStatus, useTimezone } from "./lib/data";
+import { APP, queryClient, refresh, useCan, useSession, useSyncStatus, useTimezone, useWaitingDays } from "./lib/data";
 import { Problem, tell, useForm } from "./lib/form";
 import { explain } from "./lib/labels";
 import { native, type SyncStatus } from "./lib/native";
@@ -116,13 +116,20 @@ const STATES: Record<SyncStatus["state"], [text: string, icon: LucideIcon]> = {
   failed: ["Sync does not work", CircleAlert],
 };
 
-function SyncBar() {
+/** Days after which unsent work gets a warning. */
+const OLD = 7;
+
+export function SyncBar() {
   const { data: s } = useSyncStatus();
+  const { data: waiting } = useWaitingDays();
   const tz = useTimezone();
   const [signingIn, setSigningIn] = useState(false);
   if (!s) return null;
-  const [text, Icon] = STATES[s.state];
-  const fine = s.state === "idle" || s.state === "syncing";
+  // The server asks for a fresh copy after a restore or a change of role; the next run fetches it.
+  const reloading = s.state === "failed" && s.last_error?.detail?.error_code === "SYNC_RESET";
+  const state = reloading ? "syncing" : s.state;
+  const [text, Icon] = STATES[state];
+  const fine = state === "idle" || state === "syncing";
   return (
     <section
       aria-label="Sync"
@@ -132,7 +139,7 @@ function SyncBar() {
       )}
     >
       <span role="status" className="flex items-center gap-1.5 font-[600]">
-        <Icon aria-hidden className={cn("size-4", s.state === "syncing" && "animate-spin")} />
+        <Icon aria-hidden className={cn("size-4", state === "syncing" && "animate-spin")} />
         {text}
       </span>
       {s.pending > 0 && (
@@ -164,7 +171,13 @@ function SyncBar() {
           Sync now
         </Button>
       )}
-      {s.state === "failed" && s.last_error && (
+      {waiting != null && waiting >= OLD && (
+        <p className="w-full pb-1 font-[560] text-haldi-ink">
+          The oldest unsent record is {waiting} days old. Send your records soon: the server can refuse bills and
+          payments that are more than 31 days old.
+        </p>
+      )}
+      {state === "failed" && s.last_error && (
         <p className="w-full">
           {/* The status carries the error without its text; the code is what support needs. */}
           Tell your administrator: {s.last_error.code}

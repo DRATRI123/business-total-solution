@@ -54,6 +54,10 @@ async function currentStatus() {
 }
 export const useSyncStatus = () => useQuery({ queryKey: STATUS_KEY, queryFn: currentStatus });
 
+/** Asked again after every sync and local change, and now and then for a till that is just left open. */
+export const useWaitingDays = () =>
+  useQuery({ queryKey: ["waiting"], queryFn: native.waitingDays, refetchInterval: 3_600_000 });
+
 /**
  * A price for exactly the input it was asked for. `data` may still be the previous one while `current` is false,
  * so totals that are about to change are never treated as final.

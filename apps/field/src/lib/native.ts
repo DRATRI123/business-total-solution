@@ -34,7 +34,7 @@ export interface SyncStatus {
   rejected: number;
   affected: number;
   last_success: string | null;
-  last_error: { code: string; detail?: unknown } | null;
+  last_error: { code: string; detail?: { error_code?: string } } | null;
   next_attempt: string | null;
 }
 export type CatalogHit = CatalogItem & { available: Decimal };
@@ -154,6 +154,7 @@ export const native = {
   signIn: (server: string, email: string, password: string) => call<AppState>("sign_in", { server, email, password }),
   signOut: () => call<AppState>("sign_out"),
   status: () => call<SyncStatus>("sync_status"),
+  waitingDays: () => call<number | null>("waiting_days"),
   syncNow: () => call<null>("sync_now"),
   onStatus: (f: (s: SyncStatus) => void) => listen<SyncStatus>("sync-status", (e) => f(e.payload)),
   scan: (code: string) => call<CatalogHit[]>("scan", { code }),
