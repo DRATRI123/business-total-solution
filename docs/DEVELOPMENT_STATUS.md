@@ -12,6 +12,7 @@ As of 2026-12-28. "Verified" means the orchestrator ran the check; evidence is i
 | Offline engine | Verified against the real server |
 | Marketing | Verified in sandbox mode; no real message has ever been sent |
 | Docker: web, database, API, marketing, backup, restore | Verified running |
+| Guided server installation, daily backup, update | Verified in Docker with a local certificate; not yet on a rented server with a real domain |
 | Admin web app | Verified in a browser on the production build, desktop and phone width |
 | Independent QA and security review | Done; 11 defects fixed; two agents reviewed the fixes, and what they found is fixed (QA_REPORT.md) |
 | Field and offline POS app (`apps/field`) | Verified on Linux in the real window; receipt printing untested |

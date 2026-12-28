@@ -11,7 +11,7 @@ ask() { # ask <variable> <question>
   while [[ -z $v ]]; do read -rp "$2: " v || die "no answer given"; done
   printf -v "$1" %s "$v"
 }
-sql() { docker compose exec -T -e PGUSER=postgres db psql -XAtd "$db_name" -c "$1"; }
+sql() { docker compose exec -T -e PGUSER=postgres db psql -XAtd "$db_name" -c "$1" </dev/null; }
 
 [[ $EUID == 0 ]] || die "run it with sudo"
 # Compiling needs about 4 GB of memory and 15 GB of disk.
@@ -65,7 +65,7 @@ say "Building (10 to 30 minutes the first time)"
 docker compose build
 say "Preparing the database"
 docker compose up -d --wait db
-docker compose run --rm migrate
+docker compose run --rm migrate </dev/null
 
 if [[ $(sql "SELECT count(*) FROM organizations") == 0 ]]; then
   say "Your business"
@@ -73,7 +73,7 @@ if [[ $(sql "SELECT count(*) FROM organizations") == 0 ]]; then
   docker rm -f "$setup" &>/dev/null || true
   trap 'docker rm -f "$setup" &>/dev/null || true' EXIT
   # Reachable from this machine only.
-  docker compose run -d --no-deps --name "$setup" -p 127.0.0.1:18080:8080 -e ALLOW_SIGNUP=true server >/dev/null
+  docker compose run -d --no-deps --name "$setup" -p 127.0.0.1:18080:8080 -e ALLOW_SIGNUP=true server </dev/null >/dev/null
   curl -sf --retry 30 --retry-delay 1 --retry-all-errors -o /dev/null http://127.0.0.1:18080/health || die "the server did not start: docker logs $setup"
   while :; do
     ask org "Business name"
@@ -96,7 +96,8 @@ print(json.dumps({"organization_name": e["org"], "state_code": e["state"], "gsti
       curl -s -w '\n%{http_code}' -H 'content-type: application/json' --data-binary @- http://127.0.0.1:18080/api/v1/auth/register)
     [[ ${answer##*$'\n'} == 2* ]] && break
     # Never the whole answer: a successful one holds a session.
-    printf '\nNot accepted: %s\nPlease enter it again.\n\n' "${answer%$'\n'*}"
+    printf '\nNot accepted: %s\nPlease enter it again.\n\n' \
+      "$(python3 -c 'import json, sys; print(json.load(sys.stdin)["error"]["message"])' <<<"${answer%$'\n'*}" 2>/dev/null || echo 'the server gave no reason')"
   done
   unset password again answer
   docker rm -f "$setup" >/dev/null
