@@ -180,8 +180,23 @@ impl TestApp {
             ("invoice items add up",
              "SELECT count(*) FROM invoices i WHERE i.grand_total <> i.taxable_total+i.cgst_total+i.sgst_total+i.igst_total+i.round_off
               OR i.taxable_total <> (SELECT sum(taxable) FROM invoice_items t WHERE t.invoice_id=i.id)"),
-            ("payments are not over-allocated",
-             "SELECT count(*) FROM payments p WHERE p.amount < (SELECT coalesce(sum(a.amount),0) FROM payment_allocations a WHERE a.payment_id=p.id)"),
+            ("payments are not over-used",
+             "SELECT count(*) FROM payments p WHERE p.amount < (SELECT coalesce(sum(a.amount),0) FROM payment_allocations a WHERE a.payment_id=p.id)
+              + (SELECT coalesce(sum(u.amount),0) FROM advance_uses u WHERE u.from_payment_id=p.id)"),
+            ("credit notes are not over-used",
+             "SELECT count(*) FROM credit_notes n WHERE n.grand_total < n.settled_on_invoice
+              + (SELECT coalesce(sum(u.amount),0) FROM advance_uses u WHERE u.from_credit_note_id=n.id)"),
+            ("invoices are settled by receipts, advances and credit notes",
+             "SELECT count(*) FROM invoices i WHERE i.amount_settled <> (SELECT coalesce(sum(a.amount),0) FROM payment_allocations a WHERE a.invoice_id=i.id)
+              + (SELECT coalesce(sum(u.amount),0) FROM advance_uses u WHERE u.invoice_id=i.id)
+              + (SELECT coalesce(sum(n.settled_on_invoice),0) FROM credit_notes n WHERE n.invoice_id=i.id)"),
+            ("refunds are taken from advances",
+             "SELECT count(*) FROM payments p JOIN parties c ON c.id=p.party_id WHERE p.direction='out' AND c.kind='customer'
+              AND p.amount <> (SELECT coalesce(sum(u.amount),0) FROM advance_uses u WHERE u.refund_payment_id=p.id)"),
+            ("advances stay with their customer",
+             "SELECT count(*) FROM advance_uses u LEFT JOIN payments p ON p.id=u.from_payment_id LEFT JOIN credit_notes n ON n.id=u.from_credit_note_id
+              LEFT JOIN invoices i ON i.id=u.invoice_id LEFT JOIN payments r ON r.id=u.refund_payment_id
+              WHERE coalesce(p.party_id, n.customer_id) <> coalesce(i.customer_id, r.party_id)"),
         ] {
             let bad: i64 = sqlx::query_scalar(sql).fetch_one(&mut *tx).await.unwrap();
             assert_eq!(bad, 0, "{what}");

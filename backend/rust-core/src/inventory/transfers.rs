@@ -17,7 +17,7 @@ pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new().routes(routes!(create_stock_transfer))
 }
 
-/// Moves goods, with their cost, between two warehouses. Needs an `Idempotency-Key`.
+/// Moves goods, with their cost, between two warehouses of the same state. Needs an `Idempotency-Key`.
 #[utoipa::path(post, path = "/stock/transfers", tag = "inventory", request_body = TransferRequest,
     params(("Idempotency-Key" = String, Header)),
     responses((status = 201, body = Created), (status = "4XX", body = ErrorBody)))]
@@ -47,8 +47,14 @@ async fn create_stock_transfer(
     if let Some(done) = idempotency::replay(&mut tx, &s, SCOPE, &key, &b).await? {
         return Ok((StatusCode::CREATED, Json(done)));
     }
-    open_warehouse(&mut tx, b.from_warehouse_id).await?;
-    open_warehouse(&mut tx, b.to_warehouse_id).await?;
+    let from = open_warehouse(&mut tx, b.from_warehouse_id).await?;
+    let to = open_warehouse(&mut tx, b.to_warehouse_id).await?;
+    if from.state_code != to.state_code {
+        return Err(ApiError::conflict(
+            "INVALID_STATE",
+            "the warehouses are in different states; that transfer needs a tax invoice, which is not supported yet",
+        ));
+    }
     let variants = load_variants(&mut tx, b.lines.iter().map(|l| l.variant_id)).await?;
     for (i, l) in b.lines.iter().enumerate() {
         variants[&l.variant_id].check_batch(l.batch_id.is_some(), format!("lines[{i}].batch_id"))?;

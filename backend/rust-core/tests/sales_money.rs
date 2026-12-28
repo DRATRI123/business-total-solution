@@ -238,7 +238,7 @@ async fn supplier_payments_and_permissions(pool: PgPool) {
         (dec!(75.50), dec!(-75.50))
     );
     out["id"] = json!(Uuid::now_v7());
-    out["party_id"] = json!(c);
+    out["party_id"] = json!(Uuid::now_v7());
     app.fails("POST", "/payments", Some(out), 404, "NOT_FOUND").await;
     app.fails("POST", "/payments", Some(receipt(supplier, "1", Value::Null)), 404, "NOT_FOUND").await;
     mr.post("/payments", receipt(c, "10", Value::Null)).await;

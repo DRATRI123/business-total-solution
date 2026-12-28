@@ -425,6 +425,20 @@ async fn stock_levels_devices_and_visits(pool: PgPool) {
     let bad = json!({"name": "Till", "warehouse_id": Uuid::now_v7()});
     app.fails("POST", "/sync/devices", Some(bad), 422, "VALIDATION_FAILED").await;
 
+    let path = format!("/sync/devices/{}", id(&d1["id"]));
+    let body = |w: Value, active: bool| json!({"name": " Front ", "warehouse_id": w, "is_active": active});
+    let changed = app.put(&path, body(json!(shop.warehouse), false)).await;
+    assert_eq!(
+        (&changed["name"], &changed["code"], &changed["warehouse_id"], &changed["is_active"]),
+        (&json!("Front"), &json!("P01"), &json!(shop.warehouse), &json!(false))
+    );
+    assert_eq!(app.get("/sync/devices").await[0], changed);
+    app.fails("PUT", &path, Some(body(json!(Uuid::now_v7()), true)), 422, "VALIDATION_FAILED").await;
+    let cashier = app.as_role("Cashier").await;
+    cashier.fails("PUT", &path, Some(body(Value::Null, true)), 403, "FORBIDDEN").await;
+    let other = TestApp::register(app.router.clone(), app.pool.clone(), "other@example.com").await;
+    other.fails("PUT", &path, Some(body(Value::Null, true)), 404, "NOT_FOUND").await;
+
     let mr = app.as_role("Medical Representative").await;
     let mr2 = app.as_role("Medical Representative").await;
     mr.fails("GET", "/sync/devices", None, 403, "FORBIDDEN").await;

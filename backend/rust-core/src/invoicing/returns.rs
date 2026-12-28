@@ -132,6 +132,8 @@ pub(crate) async fn create(
     let grand_total = if complete { remaining } else { exact.min(remaining) };
     let round_off = grand_total - exact;
 
+    let settled_on_invoice = grand_total.min(invoice.grand_total - invoice.amount_settled);
+
     let id = Uuid::now_v7();
     lines.sort_by_key(|l| l.0);
     let mut cost = Decimal::ZERO;
@@ -153,7 +155,8 @@ pub(crate) async fn create(
     let no = numbering::next(tx, s.org_id, "CRN", date).await?;
     sqlx::query(
         "INSERT INTO credit_notes (id, organization_id, credit_note_no, invoice_id, customer_id, reason, taxable_total, cgst_total,
-           sgst_total, igst_total, round_off, grand_total, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)",
+           sgst_total, igst_total, round_off, grand_total, settled_on_invoice, created_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)",
     )
     .bind(id)
     .bind(s.org_id)
@@ -167,6 +170,7 @@ pub(crate) async fn create(
     .bind(igst)
     .bind(round_off)
     .bind(grand_total)
+    .bind(settled_on_invoice)
     .bind(s.user_id)
     .execute(&mut **tx)
     .await?;
@@ -189,7 +193,7 @@ pub(crate) async fn create(
     q.build().execute(&mut **tx).await?;
     sqlx::query("UPDATE invoices SET amount_settled = amount_settled + $2 WHERE id = $1")
         .bind(invoice_id)
-        .bind(grand_total.min(invoice.grand_total - invoice.amount_settled))
+        .bind(settled_on_invoice)
         .execute(&mut **tx)
         .await?;
 

@@ -53,7 +53,9 @@ macro_rules! payment_sql {
         concat!(
             "SELECT p.id, p.payment_no, p.direction, p.party_id, c.name AS party_name, p.method, p.amount,
                     (SELECT coalesce(sum(a.amount), 0) FROM payment_allocations a
-                     WHERE a.organization_id = p.organization_id AND a.payment_id = p.id) AS allocated,
+                     WHERE a.organization_id = p.organization_id AND a.payment_id = p.id)
+                    + (SELECT coalesce(sum(u.amount), 0) FROM advance_uses u
+                       WHERE u.organization_id = p.organization_id AND u.from_payment_id = p.id) AS allocated,
                     p.reference, p.notes, p.paid_at, u.full_name AS created_by_name
              FROM payments p JOIN parties c ON c.organization_id = p.organization_id AND c.id = p.party_id
              JOIN users u ON u.organization_id = p.organization_id AND u.id = p.created_by ",

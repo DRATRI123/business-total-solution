@@ -6,13 +6,17 @@ use businessos_contracts::finance::{Payment, PaymentInput};
 
 use crate::prelude::*;
 
+mod advance;
 mod query;
 pub(crate) mod service;
 
 use query::PaymentFilter;
 
 pub fn router() -> OpenApiRouter<AppState> {
-    OpenApiRouter::new().routes(routes!(list_payments, create_payment))
+    OpenApiRouter::new()
+        .routes(routes!(list_payments, create_payment))
+        .routes(routes!(advance::get_customer_advance))
+        .routes(routes!(advance::apply_customer_advance))
 }
 
 /// Newest first.
@@ -28,7 +32,8 @@ async fn list_payments(
     Ok(Json(query::list(&mut tx, &s, &l, &f).await?))
 }
 
-/// Customer receipt or supplier payment. Idempotent by body `id`, else by the `Idempotency-Key` header.
+/// Customer receipt, supplier payment or refund of a customer's advance.
+/// Idempotent by body `id`, else by the `Idempotency-Key` header.
 #[utoipa::path(post, path = "/payments", tag = "finance", request_body = PaymentInput,
     responses((status = 201, body = Payment), (status = "4XX", body = ErrorBody)))]
 async fn create_payment(

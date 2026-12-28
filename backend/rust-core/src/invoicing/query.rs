@@ -34,7 +34,8 @@ macro_rules! credit_note_sql {
     ($tail:literal) => {
         concat!(
             "SELECT n.id, n.credit_note_no, n.invoice_id, i.invoice_no, n.customer_id, c.name AS customer_name, n.reason,
-                    n.taxable_total, n.cgst_total, n.sgst_total, n.igst_total, n.grand_total, n.created_at
+                    n.taxable_total, n.cgst_total, n.sgst_total, n.igst_total, n.round_off, n.grand_total,
+                    n.settled_on_invoice, n.created_at
              FROM credit_notes n JOIN invoices i ON i.organization_id = n.organization_id AND i.id = n.invoice_id
              JOIN parties c ON c.organization_id = n.organization_id AND c.id = n.customer_id ",
             $tail
@@ -285,7 +286,9 @@ pub(super) struct CreditNoteRow {
     cgst_total: Decimal,
     sgst_total: Decimal,
     igst_total: Decimal,
+    round_off: Decimal,
     grand_total: Decimal,
+    settled_on_invoice: Decimal,
     created_at: DateTime<Utc>,
 }
 
@@ -303,7 +306,9 @@ impl From<CreditNoteRow> for CreditNote {
             cgst_total: r.cgst_total,
             sgst_total: r.sgst_total,
             igst_total: r.igst_total,
+            round_off: r.round_off,
             grand_total: r.grand_total,
+            settled_on_invoice: r.settled_on_invoice,
             created_at: r.created_at,
         }
     }

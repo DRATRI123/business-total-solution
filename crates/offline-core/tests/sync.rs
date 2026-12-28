@@ -199,6 +199,13 @@ async fn rejected_bill_keeps_its_number_or_is_discarded() {
     server.lock().reject.insert(bill.id);
     app.engine.sync_now().await.unwrap();
     assert_eq!(app.stock(PARA), dec!(3), "the goods are gone even if the server refused the bill");
+    // The bill keeps the tax it was printed with.
+    server.lock().put(
+        SyncEntity::CatalogItem,
+        PARA,
+        product(PARA, "Paracetamol", "P", "8902", "100.50", false, "28"),
+    );
+    app.engine.sync_now().await.unwrap();
 
     let Draft::PosSale(mut s) = bill.draft.clone() else { panic!() };
     s.offline = None;

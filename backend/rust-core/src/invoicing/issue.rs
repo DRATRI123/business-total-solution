@@ -18,7 +18,11 @@ use crate::{
         today,
     },
     prelude::*,
-    sales::{self, pricing::Customer, service},
+    sales::{
+        self,
+        pricing::{Customer, Warehouse, load_warehouse},
+        service,
+    },
 };
 
 pub(super) struct SoldLine {
@@ -35,7 +39,7 @@ pub(super) struct NewInvoice<'a> {
     pub invoice_no: &'a str,
     pub order_id: Uuid,
     pub customer: &'a Customer,
-    pub warehouse_id: Uuid,
+    pub warehouse: &'a Warehouse,
     pub device_id: Option<Uuid>,
     pub date: NaiveDate,
     pub place_of_supply: &'a str,
@@ -44,14 +48,22 @@ pub(super) struct NewInvoice<'a> {
 
 /// Saves and posts an invoice whose stock has already been issued.
 pub(super) async fn insert(tx: &mut Tx, s: &Session, i: NewInvoice<'_>, sold: &[SoldLine]) -> ApiResult<()> {
-    let (name, gstin, state_code, address, phone, email) = sqlx::query_as(
-        "SELECT coalesce(nullif(trim(legal_name), ''), name), gstin, state_code, address, phone, email
-         FROM organizations WHERE id = $1",
+    let (name, phone, email) = sqlx::query_as(
+        "SELECT coalesce(nullif(trim(legal_name), ''), name), phone, email FROM organizations WHERE id = $1",
     )
     .bind(s.org_id)
     .fetch_one(&mut **tx)
     .await?;
-    let seller = InvoiceParty { name, gstin, state_code, address, phone, email, drug_license_no: None };
+    let w = i.warehouse.clone();
+    let seller = InvoiceParty {
+        name,
+        gstin: w.gstin,
+        state_code: w.state_code,
+        address: w.address,
+        phone,
+        email,
+        drug_license_no: None,
+    };
     let c = i.customer.clone();
     let buyer = InvoiceParty {
         name: c.name,
@@ -75,7 +87,7 @@ pub(super) async fn insert(tx: &mut Tx, s: &Session, i: NewInvoice<'_>, sold: &[
     .bind(i.invoice_no)
     .bind(i.order_id)
     .bind(i.customer.id)
-    .bind(i.warehouse_id)
+    .bind(i.warehouse.id)
     .bind(i.device_id)
     .bind(i.date)
     .bind(due)
@@ -185,6 +197,8 @@ pub(crate) async fn invoice_order(tx: &mut Tx, s: &Session, order_id: Uuid) -> A
     order.require_status(OrderStatus::Approved, "invoiced")?;
     // Moves the amount from "committed" to "outstanding": must not happen in the middle of a credit check.
     let customer = Customer::lock(tx, order.customer_id).await?;
+    let warehouse = load_warehouse(tx, Some(order.warehouse_id)).await?;
+    warehouse.require_registered()?;
     let date = today(tx).await?;
     let expired: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM stock_reservations r JOIN batches b ON b.organization_id = r.organization_id AND b.id = r.batch_id
@@ -237,7 +251,7 @@ pub(crate) async fn invoice_order(tx: &mut Tx, s: &Session, order_id: Uuid) -> A
         invoice_no: &invoice_no,
         order_id,
         customer: &customer,
-        warehouse_id: order.warehouse_id,
+        warehouse: &warehouse,
         device_id: None,
         date,
         place_of_supply: &detail.place_of_supply,

@@ -5,7 +5,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde_json::json;
 use sqlx::QueryBuilder;
 
-use super::query;
+use super::{advance, query};
 use crate::{
     kernel::{ledger::Account, local_date, validate::clean},
     prelude::*,
@@ -27,16 +27,28 @@ pub(crate) struct NewPayment<'a> {
     pub date: NaiveDate,
     /// (invoice, amount). The invoices must be locked and have at least this much due.
     pub allocations: &'a [(Uuid, Decimal)],
+    /// Paid out to a customer instead of a supplier.
+    pub refund: bool,
+}
+
+/// The invoices must be locked and have at least this much due.
+pub(super) async fn settle(tx: &mut Tx, parts: &[(Uuid, Decimal)]) -> ApiResult<()> {
+    let (ids, amounts): (Vec<Uuid>, Vec<Decimal>) = parts.iter().copied().unzip();
+    sqlx::query(
+        "UPDATE invoices i SET amount_settled = i.amount_settled + p.amount
+         FROM unnest($1::uuid[], $2::numeric[]) AS p(id, amount) WHERE i.id = p.id",
+    )
+    .bind(ids)
+    .bind(amounts)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 /// Numbers, saves and posts a payment. Shared by receipts, supplier payments and POS tenders.
 pub(crate) async fn record(tx: &mut Tx, s: &Session, p: NewPayment<'_>) -> ApiResult<()> {
-    for (invoice, amount) in p.allocations {
-        sqlx::query("UPDATE invoices SET amount_settled = amount_settled + $2 WHERE id = $1")
-            .bind(invoice)
-            .bind(amount)
-            .execute(&mut **tx)
-            .await?;
+    if !p.allocations.is_empty() {
+        settle(tx, p.allocations).await?;
     }
     let series = match p.direction {
         PaymentDirection::In => "RCT",
@@ -82,13 +94,13 @@ pub(crate) async fn record(tx: &mut Tx, s: &Session, p: NewPayment<'_>) -> ApiRe
                 ledger::credit(Account::Receivable, p.amount).party(p.party_id),
             ],
         ),
-        PaymentDirection::Out => (
-            format!("Payment {no}"),
-            vec![
-                ledger::debit(Account::Payable, p.amount).party(p.party_id),
-                ledger::credit(money, p.amount),
-            ],
-        ),
+        PaymentDirection::Out => {
+            let (what, account) =
+                if p.refund { ("Refund", Account::Receivable) } else { ("Payment", Account::Payable) };
+            let lines =
+                vec![ledger::debit(account, p.amount).party(p.party_id), ledger::credit(money, p.amount)];
+            (format!("{what} {no}"), lines)
+        }
     };
     ledger::post(tx, s, ledger::Entry { date: p.date, ref_type: "payment", ref_id: p.id, narration, lines })
         .await?;
@@ -96,8 +108,8 @@ pub(crate) async fn record(tx: &mut Tx, s: &Session, p: NewPayment<'_>) -> ApiRe
     audit::record(tx, s, "payment.created", "payment", p.id, details).await
 }
 
-/// Splits a receipt over the customer's open invoices, which stay locked until commit.
-async fn allocate(
+/// Splits `amount` over the customer's open invoices, which stay locked until commit.
+pub(super) async fn allocate(
     tx: &mut Tx,
     customer: Uuid,
     amount: Decimal,
@@ -147,7 +159,7 @@ async fn allocate(
         out.push((a.invoice_id, a.amount));
     }
     if sum > amount {
-        return Err(ApiError::field("allocations", "add up to more than the payment"));
+        return Err(ApiError::field("allocations", format!("add up to more than {amount}")));
     }
     Ok(out)
 }
@@ -167,6 +179,7 @@ pub(crate) async fn create(tx: &mut Tx, s: &Session, input: &PaymentInput) -> Ap
     v.finish()?;
     let paid_at = input.paid_at.unwrap_or_else(Utc::now);
     check_instant("paid_at", paid_at)?;
+    let mut refund = None;
     let allocations = match input.direction {
         PaymentDirection::In => {
             let customer = Customer::lock(tx, input.party_id).await?;
@@ -176,11 +189,21 @@ pub(crate) async fn create(tx: &mut Tx, s: &Session, input: &PaymentInput) -> Ap
             if input.allocations.as_ref().is_some_and(|a| !a.is_empty()) {
                 return Err(ApiError::field("allocations", "only apply to customer receipts"));
             }
-            sqlx::query_scalar::<_, Uuid>("SELECT id FROM parties WHERE kind = 'supplier' AND id = $1")
+            let kind: String = sqlx::query_scalar("SELECT kind FROM parties WHERE id = $1")
                 .bind(input.party_id)
                 .fetch_optional(&mut **tx)
                 .await?
-                .ok_or(ApiError::NotFound("supplier"))?;
+                .ok_or(ApiError::NotFound("supplier or customer"))?;
+            if kind == "customer" {
+                Customer::lock(tx, input.party_id).await?;
+                let sources = advance::sources(tx, input.party_id).await?;
+                let available = advance::total(&sources);
+                if input.amount > available {
+                    let message = format!("is more than the {available} of unused advance");
+                    return Err(ApiError::field("amount", message));
+                }
+                refund = Some(sources);
+            }
             vec![]
         }
     };
@@ -196,8 +219,12 @@ pub(crate) async fn create(tx: &mut Tx, s: &Session, input: &PaymentInput) -> Ap
         paid_at,
         date: local_date(tx, paid_at).await?,
         allocations: &allocations,
+        refund: refund.is_some(),
     };
     record(tx, s, new).await?;
+    if let Some(sources) = refund {
+        advance::consume(tx, s, sources, &[(advance::Target::Refund(id), input.amount)]).await?;
+    }
     query::load(tx, id).await
 }
 

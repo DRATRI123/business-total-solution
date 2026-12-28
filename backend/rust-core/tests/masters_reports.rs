@@ -66,8 +66,8 @@ async fn credit_note(
     let half = taxable * dec!(0.06);
     sqlx::query(
         "INSERT INTO credit_notes (id, organization_id, credit_note_no, invoice_id, customer_id, reason, taxable_total, cgst_total,
-           sgst_total, igst_total, round_off, grand_total, created_by, created_at)
-         SELECT $1, $2, right($1::text, 12), id, customer_id, 'r', $4, $5, $5, 0, 0, $4+$5+$5, $6, $7::timestamptz FROM invoices WHERE id = $3",
+           sgst_total, igst_total, round_off, grand_total, settled_on_invoice, created_by, created_at)
+         SELECT $1, $2, right($1::text, 12), id, customer_id, 'r', $4, $5, $5, 0, 0, $4+$5+$5, 0, $6, $7::timestamptz FROM invoices WHERE id = $3",
     )
     .bind(id).bind(app.org).bind(inv).bind(taxable).bind(half).bind(app.user).bind(at)
     .execute(&mut **tx).await.unwrap();

@@ -214,18 +214,18 @@ async fn price_list_items(tx: &mut Tx, ids: &[Uuid]) -> ApiResult<Vec<(Uuid, Val
         .collect()
 }
 
-type WarehouseRow = (Uuid, String, String, String, Option<String>, bool, bool);
+type WarehouseRow = (Uuid, String, String, String, Option<String>, Option<String>, bool, bool);
 
 async fn warehouses(tx: &mut Tx, ids: &[Uuid]) -> ApiResult<Vec<(Uuid, Value)>> {
     let rows: Vec<WarehouseRow> = sqlx::query_as(
-        "SELECT id, code, name, state_code, address, is_default, is_active FROM warehouses WHERE id = ANY($1)",
+        "SELECT id, code, name, state_code, gstin, address, is_default, is_active FROM warehouses WHERE id = ANY($1)",
     )
     .bind(ids)
     .fetch_all(&mut **tx)
     .await?;
     rows.into_iter()
-        .map(|(id, code, name, state_code, address, is_default, is_active)| {
-            Ok((id, data(Warehouse { id, code, name, state_code, address, is_default, is_active })?))
+        .map(|(id, code, name, state_code, gstin, address, is_default, is_active)| {
+            Ok((id, data(Warehouse { id, code, name, state_code, gstin, address, is_default, is_active })?))
         })
         .collect()
 }
