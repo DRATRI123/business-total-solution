@@ -15,4 +15,5 @@ __pycache__/
 .claude/worktrees/
 test-results/
 playwright-report/
-gen/
+# Tauri writes these on every build; gen/android is kept.
+**/gen/schemas/

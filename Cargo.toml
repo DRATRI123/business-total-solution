@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "backend/rust-core"]
+members = ["crates/*", "backend/rust-core", "apps/field/src-tauri"]
 
 [workspace.package]
 version = "0.1.0"
