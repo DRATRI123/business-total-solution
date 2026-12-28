@@ -29,7 +29,7 @@ async fn login_refresh_rotation_and_reuse_detection(pool: PgPool) {
     assert_ne!(first, second);
 
     let mut tx = businessos_server::db::Db::new(app.pool.clone()).tenant(app.org).await.unwrap();
-    sqlx::query("UPDATE refresh_tokens SET used_at = now() - interval '1 minute' WHERE used_at IS NOT NULL")
+    sqlx::query("UPDATE refresh_tokens SET used_at = now() - interval '2 minutes' WHERE used_at IS NOT NULL")
         .execute(&mut *tx)
         .await
         .unwrap();

@@ -113,6 +113,8 @@ A user can never grant permissions they do not hold, edit a system role, or remo
 | GET `/sync/stock?warehouse_id=` | array of StockLevel | inventory.read |
 | GET `/sync/rejected`; POST `/sync/rejected/{mutation_id}/resolve` | Page\<RejectedMutation\>; ResolveRejectedRequest → 204 | sync.manage |
 
+A customer also appears in `/sync/pull` whenever their ledger balance moves, so offline credit checks stay current.
+
 ## Changing the contract
 Propose in your completion report. Agent 00 edits `crates/contracts` and this file together, regenerates
 types, and names the affected agents in `docs/DECISIONS.md`. `/api/v1` changes are additive once released.

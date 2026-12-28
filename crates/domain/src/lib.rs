@@ -6,5 +6,6 @@ pub mod batch;
 pub mod channel;
 pub mod credit;
 pub mod gst;
+pub mod identity;
 pub mod numbering;
 pub mod pricing;

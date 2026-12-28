@@ -12,8 +12,9 @@ use crate::{
 
 pub const REFRESH_DAYS: i64 = 30;
 const ACCESS_MINUTES: i64 = 15;
-/// Two browser tabs may refresh with the same cookie at the same moment.
-const REUSE_GRACE_SECONDS: i64 = 10;
+/// Two browser tabs may refresh at the same moment, and a phone on a poor network retries when
+/// the reply was lost.
+const REUSE_GRACE_SECONDS: i64 = 60;
 
 #[derive(Serialize, Deserialize)]
 pub struct Claims {

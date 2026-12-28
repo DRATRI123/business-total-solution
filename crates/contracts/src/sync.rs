@@ -28,7 +28,9 @@ dto! {
         pub name: String,
         pub warehouse_id: Option<Uuid>,
         pub is_active: bool,
-        /// Highest serial the server has seen for this device in the current fiscal year.
+        /// Current fiscal year ("26-27") in the organization's timezone.
+        pub fiscal_year: String,
+        /// Highest serial the server has seen for this device in `fiscal_year`.
         pub last_invoice_serial: i64,
     }
     pub struct VisitInput {
@@ -81,6 +83,9 @@ dto! {
         pub record_id: Option<Uuid>,
         /// order_no / invoice_no / payment_no assigned by the server.
         pub document_no: Option<String>,
+        /// Total the server computed, for orders and POS bills.
+        #[serde(default)]
+        pub grand_total: Option<Decimal>,
         pub error_code: Option<String>,
         pub error_message: Option<String>,
         pub warnings: Vec<String>,

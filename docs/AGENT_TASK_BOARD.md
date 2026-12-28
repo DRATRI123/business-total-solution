@@ -10,7 +10,7 @@ Statuses: BACKLOG, READY, IN_PROGRESS, BLOCKED, REVIEW, TESTING, COMPLETED. Only
 | M-01 | Masters, stock, purchasing, reports APIs | 03 | F-03 | TESTING | routes tested; books consistent | 00, 10 |
 | S-01 | Orders, invoices, returns, payments, POS, sync APIs | 05 | F-03 | IN_PROGRESS | lifecycle and replay tests pass | 00, 10 |
 | W-01 | Admin web | 04 | F-03 | IN_PROGRESS | works against the real API | 00, 10 |
-| O-01 | Offline engine | 06 | F-02, F-03 | IN_PROGRESS | crash and lost-response tests pass | 00, 10 |
+| O-01 | Offline engine | 06 | F-02, F-03 | TESTING | crash and lost-response tests pass | 00, 10 |
 | K-01 | Marketing service | 08 | F-01 | TESTING | exactly-once and consent tests pass | 00, 10 |
 | D-01 | Docker, CI, backup/restore, dev script | 11 | | IN_PROGRESS | images build; restore verified | 00 |
 | I-01 | Integration of M, S, W, K | 00 | M-01, S-01, W-01, K-01 | BACKLOG | browser runs workflows 1 and 2 on the real stack | 10 |
