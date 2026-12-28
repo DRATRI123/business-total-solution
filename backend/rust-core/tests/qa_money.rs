@@ -335,9 +335,10 @@ async fn one_bill_cannot_exhaust_a_tills_numbers(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
-/// Open defect QA-05: an organization without a GSTIN charges GST.
+/// QA-05, fixed by decision 14: an organization without a GSTIN charged GST.
 async fn unregistered_sellers_collect_no_gst(pool: PgPool) {
-    let shop = Shop::new(pool).await; // no GSTIN
+    let shop = Shop::new(pool).await;
+    set_gstin(&shop.app, None).await;
     let v = shop.product("A", "18", "100", false).await;
     shop.stock(v, None, "10", "5").await;
     let got = shop
@@ -345,7 +346,7 @@ async fn unregistered_sellers_collect_no_gst(pool: PgPool) {
         .post(
             "/pos/sales",
             json!({"id": Uuid::now_v7(), "items": [line(v, "1")],
-        "tenders": [{"method": "cash", "amount": "118"}]}),
+        "tenders": [{"method": "cash", "amount": "100"}]}),
         )
         .await;
     let i = &got["invoice"];
@@ -435,5 +436,156 @@ async fn free_goods(pool: PgPool) {
         .await;
     assert_eq!(d(&r["grand_total"]), Decimal::ZERO);
     assert_eq!(shop.on_hand(v).await.0, dec!(9));
+    shop.app.assert_books_consistent().await;
+}
+
+async fn set_gstin(app: &TestApp, gstin: Option<String>) {
+    let mut o = app.get("/organization").await;
+    let keep = ["name", "legal_name", "gstin", "state_code", "address", "phone", "email"];
+    o.as_object_mut().unwrap().retain(|k, _| keep.contains(&k.as_str()));
+    o["gstin"] = json!(gstin);
+    app.put("/organization", o).await;
+}
+
+fn tax(document: &Value) -> Decimal {
+    let t = if document["totals"].is_object() { &document["totals"] } else { document };
+    d(&t["cgst_total"]) + d(&t["sgst_total"]) + d(&t["igst_total"])
+}
+
+/// An invoice either has a GSTIN and the tax, or neither; refusing to issue it is fine too.
+async fn registration_changes_before_the_invoice(pool: PgPool, registered_first: bool, approve_first: bool) {
+    let shop = Shop::new(pool).await;
+    let now = |on: bool| on.then(|| gstin("24"));
+    let v = shop.product("A", "18", "100", false).await;
+    shop.stock(v, None, "10", "5").await;
+    let c = shop.customer("C", "24", None, 0).await;
+    set_gstin(&shop.app, now(registered_first)).await;
+    let o = shop.order(c, vec![line(v, "1")]).await;
+    let order = id(&o["id"]);
+    assert_eq!(tax(&o), if registered_first { dec!(18) } else { dec!(0) });
+    if approve_first {
+        shop.app.post(&format!("/orders/{order}/approve"), json!({})).await;
+        set_gstin(&shop.app, now(!registered_first)).await;
+    } else {
+        set_gstin(&shop.app, now(!registered_first)).await;
+        let path = format!("/orders/{order}/approve");
+        if shop.app.call("POST", &path, None, Some(json!({}))).await.0.is_client_error() {
+            return;
+        }
+    }
+    let (status, i) = shop.app.call("POST", &format!("/orders/{order}/invoice"), None, Some(json!({}))).await;
+    shop.app.assert_books_consistent().await;
+    let right = if registered_first { dec!(0) } else { dec!(18) };
+    assert!(
+        status.is_client_error() || tax(&i) == right,
+        "invoice with seller GSTIN {} and {} GST",
+        i["seller"]["gstin"],
+        tax(&i)
+    );
+}
+
+#[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
+/// Open defect QA-10: GST on an invoice without a GSTIN when the registration ends after the order.
+async fn gstin_removed_before_the_invoice(pool: PgPool) {
+    registration_changes_before_the_invoice(pool, true, true).await;
+}
+
+#[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
+/// Open defect QA-10: the same before the approval.
+async fn gstin_removed_before_the_approval(pool: PgPool) {
+    registration_changes_before_the_invoice(pool, true, false).await;
+}
+
+#[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
+/// Open defect QA-10: a registered seller issues an invoice for taxable goods without any GST.
+async fn gstin_added_before_the_invoice(pool: PgPool) {
+    registration_changes_before_the_invoice(pool, false, true).await;
+}
+
+#[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
+async fn returns_reverse_what_was_charged(pool: PgPool) {
+    let shop = Shop::new(pool).await;
+    let v = shop.product("A", "18", "100", false).await;
+    shop.stock(v, None, "10", "5").await;
+    let c = shop.customer("C", "24", None, 0).await;
+    let taxed = shop.invoiced(c, vec![line(v, "3")]).await;
+    set_gstin(&shop.app, None).await;
+    let untaxed = shop.invoiced(c, vec![line(v, "3")]).await;
+    assert_eq!((tax(&taxed), tax(&untaxed)), (dec!(54), dec!(0)));
+    let back = async |i: &Value, qty: &str| {
+        let body = json!({"reason": "x", "items": [{"invoice_item_id": i["items"][0]["id"], "quantity": qty, "restock": true}]});
+        shop.app.post(&format!("/invoices/{}/returns", id(&i["id"])), body).await
+    };
+    back(&taxed, "1").await;
+    back(&untaxed, "1").await;
+    set_gstin(&shop.app, Some(gstin("24"))).await;
+    back(&taxed, "2").await;
+    back(&untaxed, "2").await;
+    // Everything came back: no tax, no debt, all goods.
+    for account in ["1100", "2100", "2101", "2102", "5000"] {
+        assert_eq!(shop.balance(account, None).await, dec!(0), "{account}");
+    }
+    assert_eq!(shop.on_hand(v).await.0, dec!(10));
+    let gst = shop.app.get("/reports/gst-summary").await;
+    assert_eq!(d(&gst["output_tax"]), dec!(0), "{gst}");
+    shop.app.assert_books_consistent().await;
+}
+
+#[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
+async fn purchases_before_and_after_a_registration(pool: PgPool) {
+    let shop = Shop::new(pool).await;
+    let v = shop.product("A", "18", "200", false).await;
+    let s = shop
+        .app
+        .post("/suppliers", json!({"name": "S", "state_code": "24", "gstin": gstin("24"), "credit_days": 0}))
+        .await;
+    let buy = async |no: &str, qty: &str, cost: &str| {
+        let body = json!({"supplier_id": s["id"], "warehouse_id": shop.warehouse, "supplier_invoice_no": no,
+            "supplier_invoice_date": "2026-06-01", "items": [{"variant_id": v, "quantity": qty, "unit_cost": cost}]});
+        shop.app.post("/goods-receipts", body).await;
+    };
+    let input = async || {
+        let mut sum = dec!(0);
+        for account in ["1300", "1301", "1302"] {
+            sum += shop.balance(account, None).await;
+        }
+        sum
+    };
+    set_gstin(&shop.app, None).await;
+    buy("1", "10", "100").await;
+    assert_eq!((input().await, shop.balance("1200", None).await), (dec!(0), dec!(1180)));
+    set_gstin(&shop.app, Some(gstin("24"))).await;
+    buy("2", "10", "100").await;
+    assert_eq!((input().await, shop.balance("1200", None).await), (dec!(180), dec!(2180)));
+    let gst = shop.app.get("/reports/gst-summary").await;
+    assert_eq!(d(&gst["input_tax"]), dec!(180), "{gst}");
+    assert_eq!(shop.on_hand(v).await.0, dec!(20));
+    // An amount that does not divide keeps account and stock value within a rounding of each other.
+    set_gstin(&shop.app, None).await;
+    buy("3", "7", "3.33").await;
+    let c = shop.customer("C", "24", None, 0).await;
+    shop.invoiced(c, vec![line(v, "27")]).await;
+    assert!(shop.balance("1200", None).await.abs() <= dec!(0.02), "left without any goods");
+    shop.app.assert_books_consistent().await;
+}
+
+/// A bill printed before the change was learned stands as printed and is marked.
+#[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
+async fn printed_bills_around_a_registration_change(pool: PgPool) {
+    let shop = Shop::new(pool).await;
+    let v = shop.product("A", "18", "100", false).await;
+    shop.stock(v, None, "10", "5").await;
+    let till = shop.app.post("/sync/devices", json!({"name": "T"})).await;
+    for (n, registered, rate, total) in [(1, false, "18", "118"), (2, true, "0", "100")] {
+        set_gstin(&shop.app, registered.then(|| gstin("24"))).await;
+        let bill = json!({"id": Uuid::now_v7(), "tenders": [{"method": "cash", "amount": total}],
+            "items": [{"variant_id": v, "quantity": "1", "unit_price": "100", "price_includes_tax": false,
+                "gst_rate": rate}],
+            "offline": {"device_id": till["id"], "billed_at": "2026-06-01T06:30:00Z", "grand_total": total,
+                "invoice_no": format!("{}/26-27/{n:06}", till["code"].as_str().unwrap())}});
+        let r = shop.app.post("/pos/sales", bill).await;
+        assert!(r["warnings"].to_string().contains("GST"), "{r}");
+        assert_eq!(d(&r["invoice"]["totals"]["grand_total"]), d(&json!(total)));
+    }
     shop.app.assert_books_consistent().await;
 }

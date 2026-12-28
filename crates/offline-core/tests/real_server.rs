@@ -42,7 +42,7 @@ async fn proxy(server: SocketAddr, lose: Arc<AtomicUsize>) -> SocketAddr {
                         n = client.read(&mut a) => {
                             let Ok(n @ 1..) = n else { return };
                             if a[..n].starts_with(b"POST /api/v1/sync/push")
-                                && lose.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |v| v.checked_sub(1)).is_ok()
+                                && lose.try_update(Ordering::SeqCst, Ordering::SeqCst, |v| v.checked_sub(1)).is_ok()
                             {
                                 cut = true;
                             }
@@ -683,6 +683,43 @@ async fn sessions_are_renewed(pool: PgPool) {
     http.login(&email, PASSWORD).await.unwrap();
     engine.sync_now().await.unwrap();
     phone.applied(v.id);
+}
+
+/// The registration changes while a till is offline: what it printed stands, and it learns with its next session.
+#[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
+async fn a_till_learns_of_a_changed_gstin(pool: PgPool) {
+    let erp = Erp::start(pool).await;
+    let a = erp.product("A", "18", "100", false).await;
+    let dir = tempfile::tempdir().unwrap();
+    let email = erp.user("Cashier").await;
+    let phone = Phone::new(&erp, dir.path(), &email).await;
+    phone.till().await;
+    phone.sync().await;
+    let rate = || phone.store.quote_pos(None, None, &[item(a, dec!(1))]).unwrap().lines[0].line.gst_rate;
+    for (gstin, before, after) in [(Value::Null, dec!(18), dec!(0)), (json!(gstin24()), dec!(0), dec!(18))] {
+        erp.send(
+            reqwest::Method::PUT,
+            "/organization",
+            json!({"name": "Shop", "gstin": gstin, "state_code": "24"}),
+        )
+        .await;
+        assert_eq!(rate(), before);
+        let bill = phone.sell(None, vec![item(a, dec!(1))], dec!(0));
+        let r = phone.sync().await;
+        assert_eq!((r.applied, r.rejected), (1, 0));
+        phone.applied(bill.id);
+        let mut t = phone.tokens.load().unwrap().unwrap();
+        t.access_token.push('x');
+        phone.tokens.save(&t).unwrap();
+        let http =
+            Arc::new(HttpTransport::new(&erp.url, phone.tokens.clone(), HttpOptions::default()).unwrap());
+        let engine = SyncEngine::new(phone.store.clone(), http, SyncConfig::default()).unwrap();
+        engine.sync_now().await.unwrap();
+        assert_eq!(rate(), after, "the renewed session brought the new registration");
+        let bill = phone.sell(None, vec![item(a, dec!(1))], dec!(0));
+        assert_eq!(engine.sync_now().await.unwrap().applied, 1);
+        phone.applied(bill.id);
+    }
 }
 
 /// Every default role that may read products can sync, whatever else it may not see.
