@@ -277,7 +277,10 @@ mod tests {
         set_meta(&conn, "identity", &identity).unwrap();
         conn.execute_batch(
             "INSERT INTO documents (id, kind, mutation_id, status, fingerprint, payload, created_at)
-             VALUES ('a', 'k', 'm', 'pending', 'f', '{}', 't'); PRAGMA user_version = 1;",
+             VALUES ('a', 'k', 'm', 'pending', 'f', '{}', 't');
+             INSERT INTO meta VALUES ('device', '{\"id\":\"00000000-0000-0000-0000-000000000001\",\"code\":\"P01\",
+               \"name\":\"Till\",\"warehouse_id\":null,\"is_active\":true,\"last_invoice_serial\":4}');
+             PRAGMA user_version = 1;",
         )
         .unwrap();
         drop(conn);
@@ -286,6 +289,7 @@ mod tests {
             .read(|c| Ok(c.query_row("SELECT balance_seen FROM documents WHERE id = 'a'", [], |r| r.get(0))?))
             .unwrap();
         assert_eq!(seen, 0);
+        assert_eq!(store.device().unwrap().unwrap().code, "P01");
         store.write(|tx| Ok(tx.pragma_update(None, "user_version", 99)?)).unwrap();
         store.close();
         let supported = MIGRATIONS.len() as i64;
