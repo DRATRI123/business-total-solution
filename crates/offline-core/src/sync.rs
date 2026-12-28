@@ -376,11 +376,10 @@ impl SyncEngine {
         if let Some(levels) = optional(self.call(|| self.transport.stock(scope)).await)? {
             self.blocking(move |s| s.apply_stock(scope, &levels)).await?;
         }
-        if device.is_some() {
-            let year = self.blocking(|s| s.current_fiscal_year()).await?;
-            if let Some(devices) = optional(self.call(|| self.transport.devices()).await)? {
-                self.blocking(move |s| s.refresh_device(&devices, &year)).await?;
-            }
+        if device.is_some()
+            && let Some(devices) = optional(self.call(|| self.transport.devices()).await)?
+        {
+            self.blocking(move |s| s.refresh_device(&devices)).await?;
         }
         Ok(())
     }

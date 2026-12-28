@@ -18,7 +18,7 @@ use crate::{
     error::{Error, Result},
 };
 
-const MIGRATIONS: &[&str] = &[include_str!("schema_0001.sql")];
+const MIGRATIONS: &[&str] = &[include_str!("schema_0001.sql"), include_str!("schema_0002.sql")];
 
 /// The 32-byte database key. The app keeps it in the platform key store.
 #[derive(Clone, Zeroize, ZeroizeOnDrop)]
@@ -260,4 +260,36 @@ pub(crate) fn local_date(me: &Me, at: DateTime<Utc>) -> Result<NaiveDate> {
         Error::NotReady(format!("unknown organization timezone {:?}", me.organization.timezone))
     })?;
     Ok(at.with_timezone(&tz).date_naive())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn older_files_are_upgraded_and_newer_ones_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let (key, id) = (StoreKey::generate(), Uuid::from_u128(1));
+        let identity = Identity::new("https://erp.example.com", id, id).unwrap();
+        let conn = Connection::open(dir.path().join(identity.file_name())).unwrap();
+        unlock(&conn, &key).unwrap();
+        conn.execute_batch(MIGRATIONS[0]).unwrap();
+        set_meta(&conn, "identity", &identity).unwrap();
+        conn.execute_batch(
+            "INSERT INTO documents (id, kind, mutation_id, status, fingerprint, payload, created_at)
+             VALUES ('a', 'k', 'm', 'pending', 'f', '{}', 't'); PRAGMA user_version = 1;",
+        )
+        .unwrap();
+        drop(conn);
+        let store = Store::open(dir.path(), identity.clone(), &key).unwrap();
+        let seen: i64 = store
+            .read(|c| Ok(c.query_row("SELECT balance_seen FROM documents WHERE id = 'a'", [], |r| r.get(0))?))
+            .unwrap();
+        assert_eq!(seen, 0);
+        store.write(|tx| Ok(tx.pragma_update(None, "user_version", 99)?)).unwrap();
+        store.close();
+        let supported = MIGRATIONS.len() as i64;
+        let e = Store::open(dir.path(), identity, &key).unwrap_err();
+        assert_eq!(e, Error::SchemaTooNew { found: 99, supported });
+    }
 }

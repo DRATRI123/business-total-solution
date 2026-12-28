@@ -15,6 +15,7 @@ use businessos_contracts::{
 use businessos_domain::{
     credit::CreditPosition,
     gst::{LineAmounts, LineInput, Supply, compute_line, document_totals},
+    identity::{is_email, is_gstin, is_phone, is_state_code},
     pricing::{PriceBreak, resolve_price},
 };
 use chrono::{DateTime, Utc};
@@ -157,6 +158,10 @@ pub struct LocalDocument {
     pub document_no: Option<String>,
     /// Bill or order total, or the amount of a payment.
     pub grand_total: Option<Decimal>,
+    /// Total the server computed, once applied. It is the valid one.
+    pub server_total: Option<Decimal>,
+    /// `server_total` is not what was computed (and told to the customer) here.
+    pub total_differs: bool,
     pub priced: Option<Priced>,
     pub error_code: Option<String>,
     pub error_message: Option<String>,
@@ -175,6 +180,8 @@ pub struct DocumentFilter {
     pub kind: Option<MutationKind>,
     pub status: Option<DocumentStatus>,
     pub customer_id: Option<Uuid>,
+    /// Only records whose server total differs from the local one.
+    pub total_differs: bool,
     /// Default 100.
     pub limit: Option<u32>,
     pub offset: u32,
@@ -345,7 +352,7 @@ impl Ctx<'_> {
         Ok(CreditPosition {
             limit: customer.credit_limit,
             outstanding: master::outstanding(self.c, customer, except)?,
-            committed: Decimal::ZERO,
+            committed: master::pending_orders(self.c, customer.id)?,
         })
     }
 
@@ -510,19 +517,33 @@ impl Ctx<'_> {
         })
     }
 
-    fn customer(&self, n: NewCustomer) -> Result<Prepared> {
+    fn customer(&self, mut n: NewCustomer) -> Result<Prepared> {
         self.need("customers.write")?;
+        let clean = |v: Option<String>| v.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
+        let cu = &mut n.customer;
+        cu.gstin = clean(cu.gstin.take()).map(|g| g.to_uppercase());
+        cu.email = clean(cu.email.take());
+        cu.phone = clean(cu.phone.take());
         let cu = &n.customer;
         if cu.name.trim().is_empty() {
             return Err(Error::invalid("name", "is required"));
         }
-        if cu.state_code.len() != 2 || !cu.state_code.bytes().all(|b| b.is_ascii_digit()) {
+        if !is_state_code(&cu.state_code) {
             return Err(Error::invalid("state_code", "must be a two-digit GST state code"));
         }
-        if let Some(g) = cu.gstin.as_deref()
-            && (g.len() != 15 || !g.starts_with(&cu.state_code))
-        {
-            return Err(Error::invalid("gstin", "must have 15 characters and start with the state code"));
+        if let Some(g) = &cu.gstin {
+            if !is_gstin(g) {
+                return Err(Error::invalid("gstin", "is not a valid GSTIN"));
+            }
+            if !g.starts_with(&cu.state_code) {
+                return Err(Error::invalid("gstin", "does not match the state code"));
+            }
+        }
+        if cu.email.as_deref().is_some_and(|v| !is_email(v)) {
+            return Err(Error::invalid("email", "is not a valid email address"));
+        }
+        if cu.phone.as_deref().is_some_and(|v| !is_phone(v)) {
+            return Err(Error::invalid("phone", "is not a valid phone number"));
         }
         let terms = cu.credit_limit.is_some()
             || cu.credit_days != 0
@@ -662,7 +683,8 @@ fn save(tx: &Transaction, ctx: &Ctx, id: Uuid, fingerprint: Option<&str>, p: &Pr
     tx.execute(
         "UPDATE documents SET mutation_id = ?2, status = 'pending', customer_id = ?3, customer_name = ?4,
            related_id = ?5, document_no = ?6, grand_total = ?7, payload = ?8, priced = ?9, credit_effect = ?10,
-           warnings = ?11, error_code = NULL, error_message = NULL, settled_at = NULL WHERE id = ?1",
+           warnings = ?11, error_code = NULL, error_message = NULL, settled_at = NULL, balance_seen = 0
+           WHERE id = ?1",
         params![
             doc,
             mutation,
@@ -701,7 +723,7 @@ fn enqueue(tx: &Transaction, mutation: &str, doc: &str, kind: &str, payload: &st
 const COLUMNS: &str = "d.id, d.mutation_id, d.status, d.kind, d.payload, d.customer_id, d.customer_name,
     d.document_no, d.grand_total, d.priced, d.error_code, d.error_message, d.warnings, d.discard_reason,
     d.created_at, d.settled_at, (SELECT group_concat(b.id) FROM documents b
-      WHERE b.id IN (d.customer_id, d.related_id) AND b.status IN ('rejected','discarded'))";
+      WHERE b.id IN (d.customer_id, d.related_id) AND b.status IN ('rejected','discarded')), d.server_total, d.total_differs";
 
 fn load(r: &Row) -> Result<LocalDocument> {
     fn get<T: FromSql>(r: &Row, i: usize) -> Result<T> {
@@ -721,6 +743,8 @@ fn load(r: &Row) -> Result<LocalDocument> {
         customer_name: opt(6)?,
         document_no: opt(7)?,
         grand_total: opt(8)?.map(|s| decimal(&s)).transpose()?,
+        server_total: opt(17)?.map(|s| decimal(&s)).transpose()?,
+        total_differs: get(r, 18)?,
         priced: opt(9)?.map(|s| serde_json::from_str(&s)).transpose()?,
         error_code: opt(10)?,
         error_message: opt(11)?,
@@ -837,14 +861,15 @@ impl Store {
         self.read(|c| {
             let mut st = c.prepare_cached(&format!(
                 "SELECT {COLUMNS} FROM documents d WHERE (?1 IS NULL OR d.kind = ?1) AND (?2 IS NULL OR d.status = ?2)
-                   AND (?3 IS NULL OR d.customer_id = ?3) ORDER BY d.created_at DESC, d.id DESC LIMIT ?4 OFFSET ?5"
+                   AND (?3 IS NULL OR d.customer_id = ?3) AND (NOT ?6 OR d.total_differs) ORDER BY d.created_at DESC, d.id DESC LIMIT ?4 OFFSET ?5"
             ))?;
             let mut rows = st.query(params![
                 filter.kind.map(|k| k.as_str()),
                 filter.status.map(|s| s.as_str()),
                 filter.customer_id.map(|i| i.to_string()),
                 filter.limit.unwrap_or(100),
-                filter.offset
+                filter.offset,
+                filter.total_differs
             ])?;
             let mut out = vec![];
             while let Some(r) = rows.next()? {
@@ -876,7 +901,7 @@ impl Store {
                     enqueue(tx, &mutation, &doc_id, old.draft.kind().as_str(), &payload, &now)?;
                     tx.execute(
                         "UPDATE documents SET mutation_id = ?2, status = 'pending', error_code = NULL,
-                           error_message = NULL, settled_at = NULL WHERE id = ?1",
+                           error_message = NULL, settled_at = NULL, balance_seen = 0 WHERE id = ?1",
                         [&doc_id, &mutation],
                     )?;
                 }

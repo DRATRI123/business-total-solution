@@ -469,3 +469,80 @@ async fn plain_http_is_refused_except_on_loopback() {
         !new("http://erp.example.com") && !new("http://192.168.1.5") && !new("ftp://x") && !new("nonsense")
     );
 }
+
+#[tokio::test]
+async fn balances_count_every_record_once() {
+    let (server, dir) = (Server::start().await, tempfile::tempdir().unwrap());
+    let app = App::ready(&server, dir.path().into()).await;
+    let owes = || app.store.customer(ASHA).unwrap().estimated_outstanding;
+    let credit = || {
+        let q = app.store.quote(&order(ASHA, vec![item(VITAMIN, dec!(1))])).unwrap();
+        q.credit_available.unwrap()
+    };
+    let on_credit = |n| app.store.create_pos_sale(sale(Some(ASHA), vec![item(VITAMIN, n)], dec!(0)));
+
+    on_credit(dec!(3)).unwrap(); // 354
+    app.store.create_payment(payment(ASHA, dec!(54))).unwrap();
+    app.store.create_order(order(ASHA, vec![item(VITAMIN, dec!(5))])).unwrap(); // 590
+    assert_eq!((owes(), app.store.customer(ASHA).unwrap().pending_orders), (dec!(300), dec!(590)));
+    assert_eq!(credit(), dec!(110));
+    assert!(matches!(on_credit(dec!(1)).unwrap_err(), Error::CreditExceeded { .. }));
+
+    app.engine.sync_now().await.unwrap();
+    assert_eq!((owes(), credit()), (dec!(300), dec!(700)));
+    server.lock().post(ASHA, dec!(100));
+    app.engine.sync_now().await.unwrap();
+    assert_eq!(owes(), dec!(400));
+
+    // Accepted, but the gateway answers 504 and the pull that follows already has the new balance.
+    let bill = on_credit(dec!(1)).unwrap(); // 118
+    let receipt = app.store.create_payment(payment(ASHA, dec!(18))).unwrap();
+    server.fault("/sync/push", Fault::StatusAfter(504));
+    app.engine.sync_now().await.unwrap_err();
+    assert_eq!(app.store.document(receipt.id).unwrap().status, DocumentStatus::Pending);
+    assert_eq!(owes(), dec!(618), "undecided: the cautious figure");
+    app.engine.sync_now().await.unwrap();
+    assert_eq!(app.store.document(bill.id).unwrap().status, DocumentStatus::Applied);
+    assert_eq!(owes(), dec!(500), "nothing was re-sent, yet nothing counts twice");
+
+    // A refused receipt gives no credit, a refused bill is still owed.
+    let bill = on_credit(dec!(1)).unwrap();
+    let receipt = app.store.create_payment(payment(ASHA, dec!(18))).unwrap();
+    server.lock().reject.extend([bill.id, receipt.id]);
+    app.engine.sync_now().await.unwrap();
+    assert_eq!(owes(), dec!(618));
+}
+
+#[tokio::test]
+async fn differing_server_total_is_flagged() {
+    let (server, dir) = (Server::start().await, tempfile::tempdir().unwrap());
+    let app = App::ready(&server, dir.path().into()).await;
+    let o = app.store.create_order(order(ASHA, vec![item(VITAMIN, dec!(1))])).unwrap(); // 118
+    server.lock().order_total = Some(dec!(125));
+    app.engine.sync_now().await.unwrap();
+    let same = app.store.create_order(order(ASHA, vec![item(VITAMIN, dec!(1))])).unwrap();
+    server.lock().order_total = Some(dec!(118.0));
+    let bill = app.sell(VITAMIN, dec!(1));
+    app.engine.sync_now().await.unwrap();
+    let get = |id| app.store.document(id).unwrap();
+    assert_eq!((get(o.id).grand_total, get(o.id).server_total), (Some(dec!(118)), Some(dec!(125))));
+    assert!(!get(same.id).total_differs && !get(bill.id).total_differs);
+    assert_eq!(get(bill.id).server_total, bill.grand_total);
+    let filter = DocumentFilter { total_differs: true, ..Default::default() };
+    let flagged = app.store.documents(&filter).unwrap();
+    assert_eq!(flagged.iter().map(|d| d.id).collect::<Vec<_>>(), [o.id]);
+}
+
+#[tokio::test]
+async fn lost_refresh_answer_is_asked_for_again() {
+    let (server, dir) = (Server::start().await, tempfile::tempdir().unwrap());
+    let app = App::ready(&server, dir.path().into()).await;
+    server.lock().access.clear();
+    for _ in 0..2 {
+        server.fault("/auth/refresh", Fault::DropAfter);
+    }
+    app.engine.sync_now().await.unwrap();
+    let saved = app.tokens.load().unwrap().unwrap().refresh_token;
+    let s = server.lock();
+    assert_eq!((s.refreshes, s.refresh.as_deref()), (3, Some(saved.as_str())));
+}

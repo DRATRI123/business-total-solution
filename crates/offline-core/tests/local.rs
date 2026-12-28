@@ -1,7 +1,7 @@
 //! Encryption, identity, pricing and local records.
 mod common;
 
-use std::time::Instant;
+use std::{sync::Arc, time::Instant};
 
 use businessos_domain::gst::{LineInput, Supply, compute_line, document_totals};
 use businessos_offline_core::{contracts::*, *};
@@ -220,6 +220,13 @@ async fn serial_is_the_highest_of_server_and_device() {
     till.last_invoice_serial = 99;
     app.store.assign_device(&till).unwrap();
     assert_eq!(app.store.next_invoice_serial().unwrap(), 100);
+    // A serial counts for the year it was reported for.
+    till.fiscal_year = "27-28".into();
+    till.last_invoice_serial = 500;
+    app.store.assign_device(&till).unwrap();
+    assert_eq!(app.store.next_invoice_serial().unwrap(), 100);
+    till.fiscal_year = "2027".into();
+    assert!(app.store.assign_device(&till).is_err());
     till.is_active = false;
     assert_eq!(app.store.assign_device(&till).unwrap_err(), Error::DeviceInactive);
 
@@ -244,7 +251,8 @@ async fn wipe_needs_force_and_remembers_serials() {
     // Another account on the same machine must not number bills in the same series.
     let other_user = Uuid::from_u128(9);
     let id = Identity::new(&server.url, ORG, other_user).unwrap();
-    let other = Store::open(dir.path(), id, &app.key).unwrap();
+    let clock = Arc::new(|| at("2026-12-28T11:00:00Z"));
+    let other = Store::open_with_clock(dir.path(), id, &app.key, clock).unwrap();
     let mut profile = me(&["*".into()]);
     profile.user.id = other_user;
     other.save_profile(&profile).unwrap();
@@ -257,10 +265,7 @@ async fn wipe_needs_force_and_remembers_serials() {
     assert!(!app.store.path().exists());
     assert_eq!(app.store.device().unwrap_err(), Error::Closed);
     other.assign_device(&till).unwrap();
-    // The other store uses the real clock; only the year of the lost bill matters here.
-    if other.current_fiscal_year().unwrap() == "26-27" {
-        assert_eq!(other.next_invoice_serial().unwrap(), 43);
-    }
+    assert_eq!(other.next_invoice_serial().unwrap(), 43);
 }
 
 #[tokio::test]
@@ -321,4 +326,31 @@ async fn twenty_thousand_products() {
     times.push(("barcode", t.elapsed()));
     println!("pull {pull:?}, {times:?}");
     assert!(times.iter().all(|(_, d)| d.as_millis() < 1000), "{times:?}");
+}
+
+#[tokio::test]
+async fn new_customers_are_validated_like_on_the_server() {
+    let (server, dir) = (Server::start().await, tempfile::tempdir().unwrap());
+    let app = App::ready(&server, dir.path().into()).await;
+    let create = |f: fn(&mut parties::CustomerInput)| {
+        let mut c = new_customer("X");
+        f(&mut c.customer);
+        app.store.create_customer(c)
+    };
+    let field = |r: Result<LocalDocument>| match r.unwrap_err() {
+        Error::Invalid { field, .. } => field,
+        e => panic!("{e:?}"),
+    };
+    assert_eq!(field(create(|c| c.state_code = "77".into())), "state_code");
+    assert_eq!(field(create(|c| c.gstin = Some("24AAPFU0939F1ZW".into()))), "gstin");
+    assert_eq!(field(create(|c| c.gstin = Some("27AAPFU0939F1ZV".into()))), "gstin", "other state");
+    assert_eq!(field(create(|c| c.email = Some("a@b".into()))), "email");
+    assert_eq!(field(create(|c| c.phone = Some("12x".into()))), "phone");
+    let ok = create(|c| {
+        c.state_code = "27".into();
+        c.gstin = Some(" 27aapfu0939f1zv ".into());
+        c.email = Some(" ".into());
+    });
+    let Draft::Customer(c) = ok.unwrap().draft else { panic!() };
+    assert_eq!((c.customer.gstin.as_deref(), c.customer.email), (Some("27AAPFU0939F1ZV"), None));
 }

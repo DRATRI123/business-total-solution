@@ -25,8 +25,11 @@ pub struct LocalCustomer {
     pub customer: Customer,
     /// Created here and not received back from the server yet; `code` is empty.
     pub is_local: bool,
-    /// Last known balance plus local bills on credit minus local receipts. An estimate.
+    /// The server's balance plus bills on credit minus receipts from here that it does not contain yet.
+    /// Where that cannot be known, the higher figure. An estimate.
     pub estimated_outstanding: Decimal,
+    /// Total of orders taken here that the server has not received yet.
+    pub pending_orders: Decimal,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -82,12 +85,22 @@ pub(crate) fn available(c: &Connection, warehouse: Uuid, variant: Uuid) -> Resul
 
 /// `except` leaves out one document, for re-checking it.
 pub(crate) fn outstanding(c: &Connection, customer: &Customer, except: Option<Uuid>) -> Result<Decimal> {
+    // A receipt only counts while it is certain that the server will take it and has not yet done so.
     let local = sum(
         c,
-        "SELECT credit_effect FROM documents WHERE customer_id = ?1 AND credit_effect IS NOT NULL AND id IS NOT ?2",
+        "SELECT credit_effect FROM documents WHERE customer_id = ?1 AND credit_effect IS NOT NULL AND id IS NOT ?2
+           AND (kind <> 'payment.create' OR status = 'applied' OR (status = 'pending' AND NOT balance_seen))",
         params![customer.id.to_string(), except.map(|e| e.to_string())],
     )?;
     Ok(customer.outstanding + local)
+}
+
+pub(crate) fn pending_orders(c: &Connection, customer: Uuid) -> Result<Decimal> {
+    sum(
+        c,
+        "SELECT grand_total FROM documents WHERE customer_id = ?1 AND kind = 'order.create' AND status = 'pending'",
+        [customer.to_string()],
+    )
 }
 
 pub(crate) fn catalog_item(c: &Connection, id: Uuid) -> Result<CatalogItem> {
@@ -252,6 +265,15 @@ impl Store {
                 apply_change(tx, change, generation)?;
             }
             tx.execute("UPDATE sync_state SET cursor = ?1", [&page.cursor])?;
+            if !page.has_more {
+                // These may have been accepted before the balance was pulled, in which case it is not sent
+                // again. After a complete pull it is current either way.
+                tx.execute(
+                    "UPDATE documents SET credit_effect = NULL
+                     WHERE status = 'applied' AND balance_seen AND credit_effect IS NOT NULL",
+                    [],
+                )?;
+            }
             if resyncing && !page.has_more {
                 for table in ["catalog", "price_lists", "price_list_items", "warehouses"] {
                     tx.execute(&format!("DELETE FROM {table} WHERE gen < ?1"), [generation])?;
@@ -309,7 +331,8 @@ fn with_stock(c: &Connection, items: Vec<CatalogItem>, wh: Option<Uuid>) -> Resu
 fn local_customer(c: &Connection, id: Uuid) -> Result<LocalCustomer> {
     let (customer, is_local) = customer(c, id)?;
     let estimated_outstanding = outstanding(c, &customer, None)?;
-    Ok(LocalCustomer { customer, is_local, estimated_outstanding })
+    let pending_orders = pending_orders(c, id)?;
+    Ok(LocalCustomer { customer, is_local, estimated_outstanding, pending_orders })
 }
 
 fn apply_change(c: &Connection, change: &Change, generation: i64) -> Result<()> {
@@ -357,7 +380,8 @@ fn apply_change(c: &Connection, change: &Change, generation: i64) -> Result<()> 
             save_customer(c, &cu, false, generation)?;
             // The pulled balance already contains what the server has accepted from here.
             c.prepare_cached(
-                "UPDATE documents SET credit_effect = NULL WHERE customer_id = ?1 AND status = 'applied'",
+                "UPDATE documents SET credit_effect = iif(status = 'applied', NULL, credit_effect), balance_seen = 1
+                 WHERE customer_id = ?1 AND credit_effect IS NOT NULL AND status IN ('pending','applied')",
             )?
             .execute([&id])?;
         }
