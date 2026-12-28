@@ -228,7 +228,7 @@ async fn aging_positions_and_input_tax(pool: PgPool) {
     assert_eq!(d(&v["overdue_receivables"]), dec!(2240));
     assert_eq!((&v["to"], v["from"].as_str().unwrap().ends_with("-01")), (&json!(today), true));
 
-    let supplier = app.post("/suppliers", json!({"code": null, "name": "S", "contact_person": null, "phone": null, "email": null, "gstin": null,
+    let supplier = app.post("/suppliers", json!({"code": null, "name": "S", "contact_person": null, "phone": null, "email": null, "gstin": common::gstin("24"),
         "state_code": "24", "billing_address": null, "credit_days": 0, "status": null, "version": null})).await["id"].clone();
     let w = app.get("/warehouses").await[0]["id"].clone();
     app.post("/goods-receipts", json!({"purchase_order_id": null, "supplier_id": supplier, "warehouse_id": w, "supplier_invoice_no": "1",

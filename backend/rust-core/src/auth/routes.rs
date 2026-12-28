@@ -6,7 +6,9 @@ use axum::{
     response::{AppendHeaders, IntoResponse, Response},
 };
 use businessos_contracts::{
-    auth::{LoginRequest, Me, Organization, RefreshRequest, RegisterOrganizationRequest, SessionResponse, User},
+    auth::{
+        LoginRequest, Me, Organization, RefreshRequest, RegisterOrganizationRequest, SessionResponse, User,
+    },
     permissions::DEFAULT_ROLES,
 };
 use serde_json::json;
@@ -122,13 +124,24 @@ fn cookie(state: &AppState, value: &str, max_age: i64) -> HeaderValue {
 }
 
 fn refresh_cookie(headers: &HeaderMap) -> Option<String> {
-    headers.get_all(header::COOKIE).iter().filter_map(|v| v.to_str().ok()).flat_map(|v| v.split(';')).find_map(
-        |c| c.trim().strip_prefix(COOKIE)?.strip_prefix('=').filter(|v| !v.is_empty()).map(str::to_owned),
-    )
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(';'))
+        .find_map(|c| {
+            c.trim().strip_prefix(COOKIE)?.strip_prefix('=').filter(|v| !v.is_empty()).map(str::to_owned)
+        })
 }
 
 /// Native apps get the refresh token in the body, browsers only as an HttpOnly cookie.
-fn respond(state: &AppState, headers: &HeaderMap, status: StatusCode, refresh: String, me: Me) -> ApiResult<Response> {
+fn respond(
+    state: &AppState,
+    headers: &HeaderMap,
+    status: StatusCode,
+    refresh: String,
+    me: Me,
+) -> ApiResult<Response> {
     let (access_token, expires_at) =
         tokens::issue_access(&state.config.jwt_secret, me.user.id, me.organization.id)?;
     let native = is_native(headers);
@@ -175,13 +188,15 @@ async fn register(
     for (name, permissions) in DEFAULT_ROLES {
         let id = Uuid::now_v7();
         owner_role.get_or_insert(id);
-        sqlx::query("INSERT INTO roles (id, organization_id, name, is_system, permissions) VALUES ($1,$2,$3,true,$4)")
-            .bind(id)
-            .bind(org)
-            .bind(name)
-            .bind(permissions.iter().map(|p| p.to_string()).collect::<Vec<_>>())
-            .execute(&mut *tx)
-            .await?;
+        sqlx::query(
+            "INSERT INTO roles (id, organization_id, name, is_system, permissions) VALUES ($1,$2,$3,true,$4)",
+        )
+        .bind(id)
+        .bind(org)
+        .bind(name)
+        .bind(permissions.iter().map(|p| p.to_string()).collect::<Vec<_>>())
+        .execute(&mut *tx)
+        .await?;
     }
     for a in ledger::Account::ALL {
         sqlx::query("INSERT INTO accounts (id, organization_id, code, name, kind) VALUES ($1,$2,$3,$4,$5)")

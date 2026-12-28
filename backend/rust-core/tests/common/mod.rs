@@ -6,7 +6,7 @@ use axum::{
     body::Body,
     http::{HeaderMap, Request, StatusCode},
 };
-use businessos_server::{AppState, app, auth::hash_password, config::Config, db::Db};
+use businessos_server::{AppState, app, auth::hash_password, config::Config, db::Db, kernel::validate};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -51,6 +51,12 @@ pub async fn send(router: &Router, req: Request<Body>) -> (StatusCode, HeaderMap
             .unwrap_or_else(|_| panic!("not JSON ({status}): {}", String::from_utf8_lossy(&bytes)))
     };
     (status, headers, body)
+}
+
+/// A GSTIN of `state` with a correct check digit.
+pub fn gstin(state: &str) -> String {
+    let stem = format!("{state}AAPFU0939F1Z");
+    ('0'..='9').chain('A'..='Z').map(|c| format!("{stem}{c}")).find(|g| validate::is_gstin(g)).unwrap()
 }
 
 impl TestApp {
@@ -105,7 +111,13 @@ impl TestApp {
         Self::from_session(self.router.clone(), self.pool.clone(), &v)
     }
 
-    pub async fn call(&self, method: &str, path: &str, key: Option<&str>, body: Option<Value>) -> (StatusCode, Value) {
+    pub async fn call(
+        &self,
+        method: &str,
+        path: &str,
+        key: Option<&str>,
+        body: Option<Value>,
+    ) -> (StatusCode, Value) {
         let mut req = Request::builder()
             .method(method)
             .uri(format!("/api/v1{path}"))
@@ -137,9 +149,20 @@ impl TestApp {
         v
     }
     /// Request that must fail with this status and error code.
-    pub async fn fails(&self, method: &str, path: &str, body: Option<Value>, status: u16, code: &str) -> Value {
+    pub async fn fails(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<Value>,
+        status: u16,
+        code: &str,
+    ) -> Value {
         let (s, v) = self.call(method, path, None, body).await;
-        assert_eq!((s.as_u16(), v["error"]["code"].as_str().unwrap_or("")), (status, code), "{method} {path}: {v}");
+        assert_eq!(
+            (s.as_u16(), v["error"]["code"].as_str().unwrap_or("")),
+            (status, code),
+            "{method} {path}: {v}"
+        );
         v
     }
 

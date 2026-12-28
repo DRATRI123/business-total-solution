@@ -7,7 +7,8 @@
 ## Conventions
 - Base path `/api/v1`. JSON only. `Authorization: Bearer <access token>` unless marked public.
 - Ids are UUIDs (v7 from the server). Clients may generate them where an input has `id`.
-- **Money, quantities and rates are JSON strings** (`"1250.50"`). Never parse them into floats for arithmetic.
+- **Money, quantities and rates are JSON strings** (`"1250.50"`). Never parse them into floats for arithmetic, and do not
+  rely on trailing zeros (zero may arrive as `"0"`): format on display.
 - Timestamps are RFC 3339 UTC. Dates are `YYYY-MM-DD` in the organization's timezone.
 - Lists take `q`, `page`, `per_page` plus the filters shown, and return `Page<T>`. Newest first unless stated.
 - `PUT` replaces the whole resource. Versioned resources need the `version` that was read.
@@ -111,6 +112,8 @@ A user can never grant permissions they do not hold, edit a system role, or remo
 | GET `/sync/pull?cursor=&limit=` | PullResponse | products.read; entities the caller may not read are omitted |
 | GET `/sync/stock?warehouse_id=` | array of StockLevel | inventory.read |
 | GET `/sync/rejected`; POST `/sync/rejected/{mutation_id}/resolve` | Page\<RejectedMutation\>; ResolveRejectedRequest → 204 | sync.manage |
+
+A customer also appears in `/sync/pull` whenever their ledger balance moves, so offline credit checks stay current.
 
 ## Changing the contract
 Propose in your completion report. Agent 00 edits `crates/contracts` and this file together, regenerates
