@@ -150,9 +150,9 @@ async fn create_purchase_order(
     {
         return Ok((StatusCode::CREATED, Json(done)));
     }
-    let supplier_state = active_supplier(&mut tx, b.supplier_id).await?;
+    let supplier = active_supplier(&mut tx, b.supplier_id).await?;
     let warehouse = open_warehouse(&mut tx, b.warehouse_id).await?;
-    let supply = Supply::from_states(&supplier_state, &warehouse.state_code);
+    let supply = Supply::from_states(&supplier.state_code, &warehouse.state_code);
     let variants = load_variants(&mut tx, b.items.iter().map(|l| l.variant_id)).await?;
     let (mut taxable, mut tax) = (Decimal::ZERO, Decimal::ZERO);
     for (i, l) in b.items.iter().enumerate() {
@@ -166,7 +166,7 @@ async fn create_purchase_order(
                 unit_price: l.unit_cost,
                 price_includes_tax: false,
                 discount_percent: Decimal::ZERO,
-                gst_rate: info.gst_rate,
+                gst_rate: supplier.rate(info.gst_rate),
             },
             supply,
         )
@@ -205,7 +205,7 @@ async fn create_purchase_order(
         .bind(l.variant_id)
         .bind(l.quantity)
         .bind(l.unit_cost)
-        .bind(variants[&l.variant_id].gst_rate)
+        .bind(supplier.rate(variants[&l.variant_id].gst_rate))
         .execute(&mut *tx)
         .await?;
     }

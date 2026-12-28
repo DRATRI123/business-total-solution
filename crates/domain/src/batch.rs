@@ -44,7 +44,11 @@ mod tests {
     use rust_decimal::dec;
 
     fn s(id: u128, exp: Option<&str>, q: Decimal) -> BatchStock {
-        BatchStock { batch_id: Some(Uuid::from_u128(id)), expiry_date: exp.map(|e| e.parse().unwrap()), available: q }
+        BatchStock {
+            batch_id: Some(Uuid::from_u128(id)),
+            expiry_date: exp.map(|e| e.parse().unwrap()),
+            available: q,
+        }
     }
 
     #[test]

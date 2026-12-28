@@ -116,10 +116,11 @@ async fn revoke_family(tx: &mut Tx, family: Uuid) -> ApiResult<()> {
 }
 
 pub async fn revoke_by_token(tx: &mut Tx, token: &str) -> ApiResult<()> {
-    let family: Option<Uuid> = sqlx::query_scalar("SELECT family_id FROM refresh_tokens WHERE token_hash = $1")
-        .bind(digest(token))
-        .fetch_optional(&mut **tx)
-        .await?;
+    let family: Option<Uuid> =
+        sqlx::query_scalar("SELECT family_id FROM refresh_tokens WHERE token_hash = $1")
+            .bind(digest(token))
+            .fetch_optional(&mut **tx)
+            .await?;
     match family {
         Some(f) => revoke_family(tx, f).await,
         None => Ok(()),

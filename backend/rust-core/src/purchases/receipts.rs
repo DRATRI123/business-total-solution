@@ -161,9 +161,9 @@ async fn create_goods_receipt(
         Some(po) => match_order(&mut tx, &b, po).await?,
         None => HashMap::new(),
     };
-    let supplier_state = active_supplier(&mut tx, b.supplier_id).await?;
+    let supplier = active_supplier(&mut tx, b.supplier_id).await?;
     let warehouse = open_warehouse(&mut tx, b.warehouse_id).await?;
-    let supply = Supply::from_states(&supplier_state, &warehouse.state_code);
+    let supply = Supply::from_states(&supplier.state_code, &warehouse.state_code);
     let variants = load_variants(&mut tx, b.items.iter().map(|l| l.variant_id)).await?;
 
     let mut amounts: Vec<(LineAmounts, Decimal)> = Vec::with_capacity(b.items.len());
@@ -172,7 +172,7 @@ async fn create_goods_receipt(
         let info = &variants[&l.variant_id];
         info.check_batch(l.batch.is_some(), format!("items[{i}].batch"))?;
         let item = l.purchase_order_item_id.and_then(|id| ordered.get(&id));
-        let gst_rate = item.map_or(info.gst_rate, |x| x.gst_rate);
+        let gst_rate = supplier.rate(item.map_or(info.gst_rate, |x| x.gst_rate));
         let a = compute_line(
             &LineInput {
                 quantity: l.quantity,

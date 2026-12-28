@@ -15,7 +15,7 @@ cargo build -p businessos-server
 [[ -d node_modules ]] || pnpm install
 trap 'kill 0' EXIT
 ./target/debug/businessos-server serve &
-(cd backend/python-services && exec uv run businessos-api) &
-(cd backend/python-services && exec uv run businessos-worker) &
+(cd backend/python-services && exec uv run marketing-api) &
+(cd backend/python-services && exec uv run marketing-worker) &
 pnpm --filter admin-web dev &
 wait -n

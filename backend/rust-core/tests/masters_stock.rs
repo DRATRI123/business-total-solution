@@ -30,7 +30,7 @@ async fn product(app: &TestApp, sku: &str, gst: &str, track: bool, reorder: &str
 
 async fn supplier(app: &TestApp, state: &str) -> Value {
     app.post("/suppliers", json!({"code": null, "name": format!("Supplier {state}"), "contact_person": null, "phone": null, "email": null,
-        "gstin": null, "state_code": state, "billing_address": null, "credit_days": 0, "status": null, "version": null})).await["id"].clone()
+        "gstin": common::gstin(state), "state_code": state, "billing_address": null, "credit_days": 0, "status": null, "version": null})).await["id"].clone()
 }
 
 async fn fixture(pool: PgPool) -> Fx {
@@ -527,5 +527,31 @@ async fn direct_receipts_and_order_rules(pool: PgPool) {
     .await;
     let body = json!({"supplier_id": f.supplier, "warehouse_id": f.main, "expected_date": null, "notes": null, "items": []});
     app.fails("POST", "/purchase-orders", Some(body), 422, "VALIDATION_FAILED").await;
+    app.assert_books_consistent().await;
+}
+
+#[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
+async fn no_input_credit_from_unregistered_suppliers(pool: PgPool) {
+    let app = TestApp::new(pool).await;
+    let wh = app.get("/warehouses").await[0]["id"].clone();
+    let supplier = app
+        .post("/suppliers", json!({"name": "Village herb collector", "state_code": "24", "credit_days": 0}))
+        .await;
+    let product = app.post("/products", json!({"name": "Dried amla", "gst_rate": "5", "unit": "kg", "track_batches": false,
+        "is_active": true, "variants": [{"sku": "AMLA", "name": "", "sale_price": "100", "sale_price_includes_tax": true,
+        "purchase_price": "50", "reorder_level": "0", "is_active": true}]})).await;
+    let variant = &product["variants"][0]["id"];
+    let po = app
+        .post(
+            "/purchase-orders",
+            json!({"supplier_id": supplier["id"], "warehouse_id": wh,
+        "items": [{"variant_id": variant, "quantity": "10", "unit_cost": "50"}]}),
+        )
+        .await;
+    assert_eq!(po["tax_total"], "0");
+    let grn = app.post("/goods-receipts", json!({"purchase_order_id": po["id"], "supplier_id": supplier["id"], "warehouse_id": wh,
+        "supplier_invoice_no": "7", "supplier_invoice_date": "2026-01-01",
+        "items": [{"purchase_order_item_id": po["items"][0]["id"], "variant_id": variant, "quantity": "10", "unit_cost": "50"}]})).await;
+    assert_eq!((&grn["cgst_total"], &grn["grand_total"]), (&json!("0"), &json!("500.00")));
     app.assert_books_consistent().await;
 }

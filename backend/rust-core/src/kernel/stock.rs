@@ -53,14 +53,14 @@ fn insufficient(name: &str, short: Decimal) -> ApiError {
 }
 
 async fn variant_name(tx: &mut Tx, id: Uuid) -> ApiResult<String> {
-    Ok(sqlx::query_scalar(
+    sqlx::query_scalar(
         "SELECT trim(p.name || ' ' || v.name) FROM product_variants v
          JOIN products p ON p.organization_id = v.organization_id AND p.id = v.product_id WHERE v.id = $1",
     )
     .bind(id)
     .fetch_optional(&mut **tx)
     .await?
-    .ok_or(ApiError::NotFound("variant"))?)
+    .ok_or(ApiError::NotFound("variant"))
 }
 
 async fn lock_row(tx: &mut Tx, s: &Session, k: StockKey) -> ApiResult<Balance> {
@@ -99,6 +99,7 @@ async fn lock_variants(tx: &mut Tx, warehouse: Uuid, variants: &[Uuid]) -> ApiRe
     .await?)
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn write(
     tx: &mut Tx,
     s: &Session,
@@ -139,7 +140,14 @@ async fn write(
 }
 
 /// Adds stock and folds `unit_cost` into the weighted average.
-pub async fn receive(tx: &mut Tx, s: &Session, k: StockKey, qty: Decimal, unit_cost: Decimal, src: Source<'_>) -> ApiResult<()> {
+pub async fn receive(
+    tx: &mut Tx,
+    s: &Session,
+    k: StockKey,
+    qty: Decimal,
+    unit_cost: Decimal,
+    src: Source<'_>,
+) -> ApiResult<()> {
     if qty <= Decimal::ZERO || qty.normalize().scale() > 3 {
         return Err(ApiError::invalid("quantity must be positive with at most 3 decimals"));
     }
@@ -154,7 +162,13 @@ pub async fn receive(tx: &mut Tx, s: &Session, k: StockKey, qty: Decimal, unit_c
 }
 
 /// Removes unreserved stock from one specific balance (transfers, write-offs).
-pub async fn issue(tx: &mut Tx, s: &Session, k: StockKey, qty: Decimal, src: Source<'_>) -> ApiResult<Issued> {
+pub async fn issue(
+    tx: &mut Tx,
+    s: &Session,
+    k: StockKey,
+    qty: Decimal,
+    src: Source<'_>,
+) -> ApiResult<Issued> {
     if qty <= Decimal::ZERO || qty.normalize().scale() > 3 {
         return Err(ApiError::invalid("quantity must be positive with at most 3 decimals"));
     }
@@ -170,6 +184,7 @@ pub async fn issue(tx: &mut Tx, s: &Session, k: StockKey, qty: Decimal, src: Sou
 /// Counter sale: takes unreserved stock first-expiry-first-out. `lines` is (variant, quantity);
 /// the result has one Vec per line. With `allow_negative` (bills already printed offline) a
 /// shortfall drives an unbatched balance negative and is reported in `warnings`.
+#[allow(clippy::too_many_arguments)]
 pub async fn issue_fefo(
     tx: &mut Tx,
     s: &Session,
@@ -227,7 +242,11 @@ pub async fn issue_fefo(
 fn candidates(rows: &[Balance], variant: Uuid) -> Vec<BatchStock> {
     rows.iter()
         .filter(|r| r.variant_id == variant)
-        .map(|r| BatchStock { batch_id: r.batch_id, expiry_date: r.expiry_date, available: r.on_hand - r.reserved })
+        .map(|r| BatchStock {
+            batch_id: r.batch_id,
+            expiry_date: r.expiry_date,
+            available: r.on_hand - r.reserved,
+        })
         .collect()
 }
 
@@ -237,11 +256,12 @@ pub async fn reserve_order(tx: &mut Tx, s: &Session, order_id: Uuid, today: Naiv
         .bind(order_id)
         .fetch_one(&mut **tx)
         .await?;
-    let items: Vec<(Uuid, Uuid, Decimal)> =
-        sqlx::query_as("SELECT id, variant_id, quantity FROM sales_order_items WHERE order_id = $1 ORDER BY line_no")
-            .bind(order_id)
-            .fetch_all(&mut **tx)
-            .await?;
+    let items: Vec<(Uuid, Uuid, Decimal)> = sqlx::query_as(
+        "SELECT id, variant_id, quantity FROM sales_order_items WHERE order_id = $1 ORDER BY line_no",
+    )
+    .bind(order_id)
+    .fetch_all(&mut **tx)
+    .await?;
     let variants: Vec<Uuid> = items.iter().map(|i| i.1).collect();
     let mut rows = lock_variants(tx, warehouse_id, &variants).await?;
     for (item_id, variant_id, qty) in items {
@@ -324,7 +344,12 @@ pub async fn release_order(tx: &mut Tx, order_id: Uuid) -> ApiResult<()> {
 }
 
 /// Turns an order's reservations into stock issues (invoicing). Returns (order item, issue) pairs.
-pub async fn consume_order(tx: &mut Tx, s: &Session, order_id: Uuid, src: Source<'_>) -> ApiResult<Vec<(Uuid, Issued)>> {
+pub async fn consume_order(
+    tx: &mut Tx,
+    s: &Session,
+    order_id: Uuid,
+    src: Source<'_>,
+) -> ApiResult<Vec<(Uuid, Issued)>> {
     let mut out = Vec::new();
     for r in active_reservations(tx, order_id).await? {
         let k = StockKey { warehouse_id: r.warehouse_id, variant_id: r.variant_id, batch_id: r.batch_id };
@@ -338,7 +363,10 @@ pub async fn consume_order(tx: &mut Tx, s: &Session, order_id: Uuid, src: Source
             .bind(r.id)
             .execute(&mut **tx)
             .await?;
-        out.push((r.order_item_id, Issued { batch_id: r.batch_id, quantity: r.quantity, unit_cost: b.avg_cost }));
+        out.push((
+            r.order_item_id,
+            Issued { batch_id: r.batch_id, quantity: r.quantity, unit_cost: b.avg_cost },
+        ));
     }
     Ok(out)
 }

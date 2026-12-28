@@ -82,7 +82,8 @@ pub fn is_gstin(v: &str) -> bool {
     if b.len() != 15 || !is_state_code(&v.chars().take(2).collect::<String>()) {
         return false;
     }
-    let Some(values) = b.iter().map(|c| ALPHABET.iter().position(|a| a == c)).collect::<Option<Vec<_>>>() else {
+    let Some(values) = b.iter().map(|c| ALPHABET.iter().position(|a| a == c)).collect::<Option<Vec<_>>>()
+    else {
         return false;
     };
     let sum: usize = values[..14]

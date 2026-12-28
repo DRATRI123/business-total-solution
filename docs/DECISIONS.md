@@ -12,3 +12,5 @@
 | 8 | No Redis and no Go service yet. | Nothing needs them (see scaling limits in ARCHITECTURE.md). |
 | 9 | Goods receipt also books the supplier bill. | Matches how small distributors work; split later if bills arrive separately. |
 | 10 | Pull cursors carry a database epoch (`epoch:txid:seq`); a restore changes it and clients get SYNC_RESET. Affects agents 05, 06. | Transaction ids restart in a restored cluster, so old cursors would silently skip changes. |
+| 11 | Purchases from suppliers without a GSTIN carry no GST. | An unregistered supplier cannot charge it, so booking input credit would overstate the claim. |
+| 12 | Goods receipts post on the day received, not the supplier's invoice date. | A closed period never changes. Have your accountant confirm the input-credit timing. |

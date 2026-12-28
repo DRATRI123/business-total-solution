@@ -43,17 +43,19 @@ services:
     image: businessos-marketing
     build: { context: ., dockerfile: infrastructure/docker/marketing.Dockerfile }
     restart: unless-stopped
-    command: ["businessos-api"]
+    command: ["marketing-api"]
     environment: &marketing-env
       <<: *app-env
-      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost}
+      MARKETING_BIND_ADDR: 0.0.0.0:8090
+      MARKETING_PUBLIC_URL: ${MARKETING_PUBLIC_URL:-}
+      MARKETING_LINK_SECRET: ${MARKETING_LINK_SECRET:-}
     env_file: [{ path: .env.marketing, required: false }]
     depends_on: { migrate: { condition: service_completed_successfully } }
 
   marketing-worker:
     image: businessos-marketing
     restart: unless-stopped
-    command: ["businessos-worker"]
+    command: ["marketing-worker"]
     environment: *marketing-env
     env_file: [{ path: .env.marketing, required: false }]
     depends_on: { marketing: { condition: service_started } }
