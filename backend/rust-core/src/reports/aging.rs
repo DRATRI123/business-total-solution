@@ -7,8 +7,9 @@ pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new().routes(routes!(get_receivables_aging))
 }
 
-/// Unsettled invoices by days past due, largest debtor first. Advances that have not been
-/// allocated to an invoice are not deducted.
+/// Unsettled invoices by days past due, largest debtor first. An advance that is not applied yet is
+/// deducted from `current` and `total`, which can turn negative, so the totals add up to the
+/// Receivable account.
 #[utoipa::path(get, path = "/reports/receivables-aging", tag = "reports",
     responses((status = 200, body = Vec<ReceivableAgingRow>), (status = "4XX", body = ErrorBody)))]
 async fn get_receivables_aging(
@@ -26,9 +27,22 @@ async fn get_receivables_aging(
              coalesce(sum(due) FILTER (WHERE late BETWEEN 61 AND 90), 0) AS days_61_90,
              coalesce(sum(due) FILTER (WHERE late > 90), 0) AS days_over_90,
              sum(due) AS total
-           FROM (SELECT customer_id, organization_id, grand_total - amount_settled AS due, $1::date - due_date AS late
-                 FROM invoices WHERE amount_settled < grand_total) i
-           JOIN parties p ON p.organization_id = i.organization_id AND p.id = i.customer_id
+           FROM (SELECT customer_id, grand_total - amount_settled AS due, $1::date - due_date AS late
+                 FROM invoices WHERE amount_settled < grand_total
+                 UNION ALL
+                 SELECT customer_id, -sum(amount), 0 FROM (
+                   SELECT party_id AS customer_id, amount FROM payments WHERE direction = 'in'
+                   UNION ALL
+                   SELECT i.customer_id, -a.amount FROM payment_allocations a
+                   JOIN invoices i ON i.organization_id = a.organization_id AND i.id = a.invoice_id
+                   UNION ALL
+                   SELECT customer_id, grand_total - settled_on_invoice FROM credit_notes
+                   UNION ALL
+                   SELECT coalesce(r.party_id, n.customer_id), -u.amount FROM advance_uses u
+                   LEFT JOIN payments r ON r.organization_id = u.organization_id AND r.id = u.from_payment_id
+                   LEFT JOIN credit_notes n ON n.organization_id = u.organization_id AND n.id = u.from_credit_note_id
+                 ) a GROUP BY customer_id HAVING sum(amount) <> 0) i
+           JOIN parties p ON p.id = i.customer_id
            GROUP BY p.id, p.name ORDER BY total DESC, p.name, p.id"#,
     )
     .bind(date)

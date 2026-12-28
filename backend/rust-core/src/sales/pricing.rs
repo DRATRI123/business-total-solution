@@ -116,12 +116,35 @@ pub(crate) struct Warehouse {
     pub name: String,
     pub state_code: String,
     pub is_active: bool,
+    /// Registration to invoice under: its own, or the organization's when in the same state.
+    pub gstin: Option<String>,
+    pub address: Option<String>,
+    registered: bool,
+}
+
+impl Warehouse {
+    pub fn require_registered(&self) -> ApiResult<()> {
+        if self.registered {
+            return Ok(());
+        }
+        Err(ApiError::conflict(
+            "INVALID_STATE",
+            format!(
+                "{} is in another state and needs its own GSTIN before anything is sold from it",
+                self.name
+            ),
+        ))
+    }
 }
 
 /// The given warehouse, or the organization's default.
 pub(crate) async fn load_warehouse(tx: &mut Tx, id: Option<Uuid>) -> ApiResult<Warehouse> {
     sqlx::query_as(
-        "SELECT id, name, state_code, is_active FROM warehouses WHERE CASE WHEN $1::uuid IS NULL THEN is_default ELSE id = $1 END",
+        "SELECT w.id, w.name, w.state_code, w.is_active, w.gstin IS NOT NULL OR w.state_code = o.state_code AS registered,
+                coalesce(w.gstin, CASE WHEN w.state_code = o.state_code THEN o.gstin END) AS gstin,
+                coalesce(w.address, CASE WHEN w.state_code = o.state_code THEN o.address END) AS address
+         FROM warehouses w JOIN organizations o ON o.id = w.organization_id
+         WHERE CASE WHEN $1::uuid IS NULL THEN w.is_default ELSE w.id = $1 END",
     )
     .bind(id)
     .fetch_optional(&mut **tx)
@@ -185,6 +208,14 @@ pub(crate) async fn price_lines(
             return Err(ApiError::field("warehouse_id", "is not active"));
         }
         warnings.push(format!("warehouse {} is no longer active", warehouse.name));
+    }
+    if trust != Trust::OfflineBill {
+        warehouse.require_registered()?;
+    } else if !warehouse.registered {
+        warnings.push(format!(
+            "{} is in another state and has no GSTIN; the bill is booked without one",
+            warehouse.name
+        ));
     }
 
     let ids: Vec<Uuid> = items.iter().map(|i| i.variant_id).collect();
@@ -271,12 +302,32 @@ pub(crate) async fn price_lines(
                 s.require("orders.override_price")?;
             }
         }
+        let gst_rate = match item.gst_rate {
+            None => v.gst_rate,
+            Some(_) if trust != Trust::OfflineBill => {
+                return Err(ApiError::field(at("gst_rate"), "is only accepted for offline bills"));
+            }
+            Some(rate) if rate.normalize().scale() > 3 => {
+                return Err(ApiError::field(at("gst_rate"), "has more than 3 decimals"));
+            }
+            Some(rate) => {
+                if rate != v.gst_rate {
+                    warnings.push(format!(
+                        "{}: billed with {}% GST, current rate is {}%",
+                        v.name,
+                        rate.normalize(),
+                        v.gst_rate.normalize()
+                    ));
+                }
+                rate
+            }
+        };
         let input = LineInput {
             quantity: item.quantity,
             unit_price,
             price_includes_tax,
             discount_percent: item.discount_percent,
-            gst_rate: v.gst_rate,
+            gst_rate,
         };
         let amounts = gst::compute_line(&input, supply)
             .map_err(|e| ApiError::field(format!("items[{n}]"), e.to_string()))?;

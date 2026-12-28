@@ -36,7 +36,7 @@ async fn supplier(app: &TestApp, state: &str) -> Value {
 async fn fixture(pool: PgPool) -> Fx {
     let app = TestApp::new(pool).await;
     let main = app.get("/warehouses").await[0]["id"].clone();
-    let depot = app.post("/warehouses", json!({"code": "DEP", "name": "Depot", "state_code": "27", "address": null, "is_default": false, "is_active": true})).await["id"].clone();
+    let depot = app.post("/warehouses", json!({"code": "DEP", "name": "Depot", "state_code": "24", "address": null, "is_default": false, "is_active": true})).await["id"].clone();
     let supplier = supplier(&app, "24").await;
     let plain = product(&app, "PLAIN", "12", false, "10").await;
     let tracked = product(&app, "TRACKED", "5", true, "0").await;
@@ -176,7 +176,7 @@ async fn opening_stock_and_adjustments_post_to_the_ledger(pool: PgPool) {
     app.fails("PUT", &format!("/products/{}", p["id"].as_str().unwrap()), Some(edit), 409, "INVALID_STATE")
         .await;
     let main = format!("/warehouses/{}", f.main.as_str().unwrap());
-    app.put(&format!("/warehouses/{}", f.depot.as_str().unwrap()), json!({"code": "DEP", "name": "D", "state_code": "27", "address": null, "is_default": true, "is_active": true})).await;
+    app.put(&format!("/warehouses/{}", f.depot.as_str().unwrap()), json!({"code": "DEP", "name": "D", "state_code": "24", "address": null, "is_default": true, "is_active": true})).await;
     app.fails("PUT", &main, Some(json!({"code": "MAIN", "name": "M", "state_code": "24", "address": null, "is_default": false, "is_active": false})), 409, "INVALID_STATE").await;
 
     let other = TestApp::register(app.router.clone(), pool, "other@example.com").await;
@@ -265,6 +265,18 @@ async fn transfers_move_goods_with_their_cost(pool: PgPool) {
         "NOT_FOUND",
     )
     .await;
+    let far = app
+        .post(
+            "/warehouses",
+            json!({"code": "FAR", "name": "Far", "state_code": "27", "gstin": common::gstin("27"),
+        "address": null, "is_default": false, "is_active": true}),
+        )
+        .await["id"]
+        .clone();
+    for (from, to) in [(&f.main, &far), (&far, &f.main)] {
+        let body = transfer(from, to, one(&f.plain));
+        app.fails("POST", "/stock/transfers", Some(body), 409, "INVALID_STATE").await;
+    }
     let much = json!([{"variant_id": f.plain, "quantity": "6.5"}]);
     app.fails("POST", "/stock/transfers", Some(transfer(&f.main, &f.depot, much)), 409, "INSUFFICIENT_STOCK")
         .await;
@@ -554,4 +566,24 @@ async fn no_input_credit_from_unregistered_suppliers(pool: PgPool) {
         "items": [{"purchase_order_item_id": po["items"][0]["id"], "variant_id": variant, "quantity": "10", "unit_cost": "50"}]})).await;
     assert_eq!((&grn["cgst_total"], &grn["grand_total"]), (&json!("0"), &json!("500.00")));
     app.assert_books_consistent().await;
+}
+
+#[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
+async fn a_used_warehouse_cannot_move_to_another_state(pool: PgPool) {
+    let f = fixture(pool).await;
+    let wh = |state: &str| json!({"code": "NEW", "name": "New", "state_code": state, "gstin": null, "address": null, "is_default": false, "is_active": true});
+    let id = f.app.post("/warehouses", wh("24")).await["id"].as_str().unwrap().to_owned();
+    f.app.put(&format!("/warehouses/{id}"), wh("27")).await;
+    f.app.put(&format!("/warehouses/{id}"), wh("24")).await;
+    let product = f.app.post("/products", json!({"name": "Oil", "gst_rate": "5", "unit": "pcs", "track_batches": false,
+        "is_active": true, "variants": [{"sku": "OIL", "name": "", "sale_price": "10", "sale_price_includes_tax": true,
+        "purchase_price": "5", "reorder_level": "0", "is_active": true}]})).await;
+    f.app
+        .post(
+            "/stock/adjustments",
+            json!({"warehouse_id": id, "opening": true, "reason": "opening",
+        "lines": [{"variant_id": product["variants"][0]["id"], "quantity": "1"}]}),
+        )
+        .await;
+    f.app.fails("PUT", &format!("/warehouses/{id}"), Some(wh("27")), 409, "INVALID_STATE").await;
 }

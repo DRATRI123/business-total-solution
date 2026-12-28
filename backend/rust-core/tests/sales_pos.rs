@@ -209,6 +209,34 @@ async fn offline_bills_are_booked_as_printed(pool: PgPool) {
     )
     .await;
 
+    // The rate changed since the bill was printed: 118 at 12 % is 105.36 + 6.32 + 6.32.
+    let mut old_rate = bill(one(), &till, 3, "2026-06-01", "118");
+    old_rate["items"][0]["gst_rate"] = json!("12");
+    let r = post(old_rate.clone()).await;
+    let item = &r["invoice"]["items"][0];
+    assert_eq!(
+        (d(&item["gst_rate"]), d(&item["taxable"]), d(&item["cgst"])),
+        (dec!(12), dec!(105.36), dec!(6.32))
+    );
+    assert!(r["warnings"].to_string().contains("billed with 12% GST, current rate is 18%"), "{r}");
+    let mut same = bill(one(), &till, 4, "2026-06-01", "118");
+    same["items"][0]["gst_rate"] = json!("18.00");
+    assert_eq!(post(same).await["warnings"].as_array().unwrap().len(), 1, "only the stock warning");
+    for rate in ["-1", "101", "12.0001"] {
+        let mut bad = bill(one(), &till, 6, "2026-06-01", "118");
+        bad["items"][0]["gst_rate"] = json!(rate);
+        fails(bad, 422, "VALIDATION_FAILED").await;
+    }
+    old_rate["id"] = json!(Uuid::now_v7());
+    old_rate.as_object_mut().unwrap().remove("offline");
+    let e = app.fails("POST", "/pos/sales", Some(old_rate.clone()), 422, "VALIDATION_FAILED").await;
+    assert!(e["error"]["fields"]["items[0].gst_rate"].is_string(), "{e}");
+    let customer = shop.customer("Clinic", "24", None, 0).await;
+    let order = sales_support::order(customer, vec![old_rate["items"][0].clone()]);
+    for path in ["/orders", "/orders/quote"] {
+        app.fails("POST", path, Some(order.clone()), 422, "VALIDATION_FAILED").await;
+    }
+
     // Master data that changed after the sale does not undo it.
     shop.sql("UPDATE product_variants SET is_active = false WHERE id = $1", a).await;
     let r = post(bill(one(), &till, 5, "2026-06-01", "118")).await;

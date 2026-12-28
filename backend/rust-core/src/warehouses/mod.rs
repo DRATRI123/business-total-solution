@@ -21,10 +21,12 @@ async fn list_warehouses(State(state): State<AppState>, s: Session) -> ApiResult
     s.require("inventory.read")?;
     let mut tx = s.tx(&state).await?;
     let rows = sqlx::query(
-        "SELECT id, code, name, state_code, address, is_default, is_active FROM warehouses
+        "SELECT id, code, name, state_code, gstin, address, is_default, is_active FROM warehouses
          ORDER BY is_default DESC, lower(name), id",
     )
-    .try_map(|r| from_row!(r => Warehouse { id, code, name, state_code, address, is_default, is_active }))
+    .try_map(
+        |r| from_row!(r => Warehouse { id, code, name, state_code, gstin, address, is_default, is_active }),
+    )
     .fetch_all(&mut *tx)
     .await?;
     Ok(Json(rows))
@@ -33,11 +35,13 @@ async fn list_warehouses(State(state): State<AppState>, s: Session) -> ApiResult
 fn validate(mut b: WarehouseInput) -> ApiResult<WarehouseInput> {
     b.code = b.code.trim().to_owned();
     b.name = b.name.trim().to_owned();
+    b.gstin = clean(b.gstin).map(|g| g.to_uppercase());
     b.address = clean(b.address);
     Validator::new()
         .text("code", &b.code, 20)
         .text("name", &b.name, 100)
         .state_code("state_code", &b.state_code)
+        .gstin("gstin", b.gstin.as_deref(), &b.state_code)
         .check(b.address.as_ref().is_none_or(|a| a.chars().count() <= 1000), "address", "is too long")
         .check(b.is_active || !b.is_default, "is_active", "the default warehouse must be active")
         .finish()?;
@@ -62,6 +66,7 @@ fn output(id: Uuid, b: WarehouseInput) -> Warehouse {
         code: b.code,
         name: b.name,
         state_code: b.state_code,
+        gstin: b.gstin,
         address: b.address,
         is_default: b.is_default,
         is_active: b.is_active,
@@ -84,14 +89,15 @@ async fn create_warehouse(
         take_default(&mut tx, id).await?;
     }
     sqlx::query(
-        "INSERT INTO warehouses (id, organization_id, code, name, state_code, address, is_default, is_active)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
+        "INSERT INTO warehouses (id, organization_id, code, name, state_code, gstin, address, is_default, is_active)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
     )
     .bind(id)
     .bind(s.org_id)
     .bind(&b.code)
     .bind(&b.name)
     .bind(&b.state_code)
+    .bind(&b.gstin)
     .bind(&b.address)
     .bind(b.is_default)
     .bind(b.is_active)
@@ -119,11 +125,29 @@ async fn update_warehouse(
     if b.is_default {
         take_default(&mut tx, id).await?;
     }
-    let was_default: bool = sqlx::query_scalar("SELECT is_default FROM warehouses WHERE id = $1 FOR UPDATE")
+    let (was_default, old_state): (bool, String) =
+        sqlx::query_as("SELECT is_default, state_code FROM warehouses WHERE id = $1 FOR UPDATE")
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(ApiError::NotFound("warehouse"))?;
+    if old_state != b.state_code {
+        // The state decides CGST/SGST or IGST on everything already recorded here.
+        let in_use: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM stock_movements WHERE warehouse_id = $1)
+                 OR EXISTS (SELECT 1 FROM sales_orders WHERE warehouse_id = $1)
+                 OR EXISTS (SELECT 1 FROM purchase_orders WHERE warehouse_id = $1)",
+        )
         .bind(id)
-        .fetch_optional(&mut *tx)
-        .await?
-        .ok_or(ApiError::NotFound("warehouse"))?;
+        .fetch_one(&mut *tx)
+        .await?;
+        if in_use {
+            return Err(ApiError::conflict(
+                "INVALID_STATE",
+                "this warehouse already has stock or orders; create a new warehouse for the other state",
+            ));
+        }
+    }
     if was_default && !b.is_default {
         return Err(ApiError::conflict("INVALID_STATE", "make another warehouse the default instead"));
     }
@@ -142,19 +166,21 @@ async fn update_warehouse(
         }
     }
     sqlx::query(
-        "UPDATE warehouses SET code=$2, name=$3, state_code=$4, address=$5, is_default=$6, is_active=$7 WHERE id=$1",
+        "UPDATE warehouses SET code=$2, name=$3, state_code=$4, gstin=$5, address=$6, is_default=$7, is_active=$8 WHERE id=$1",
     )
     .bind(id)
     .bind(&b.code)
     .bind(&b.name)
     .bind(&b.state_code)
+    .bind(&b.gstin)
     .bind(&b.address)
     .bind(b.is_default)
     .bind(b.is_active)
     .execute(&mut *tx)
     .await
     .map_err(duplicate(DUPLICATE))?;
-    let details = json!({"code": b.code, "is_default": b.is_default, "is_active": b.is_active});
+    let details =
+        json!({"code": b.code, "gstin": b.gstin, "is_default": b.is_default, "is_active": b.is_active});
     audit::record(&mut tx, &s, "warehouse.updated", "warehouse", id, details).await?;
     tx.commit().await?;
     Ok(Json(output(id, b)))

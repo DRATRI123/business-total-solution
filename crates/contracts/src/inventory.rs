@@ -13,10 +13,14 @@ text_enum! {
 dto! {
     pub struct Warehouse {
         pub id: Uuid, pub code: String, pub name: String, pub state_code: String,
+        /// GST registration for this state; required to sell from a state other than the organization's.
+        pub gstin: Option<String>,
         pub address: Option<String>, pub is_default: bool, pub is_active: bool,
     }
     pub struct WarehouseInput {
         pub code: String, pub name: String, pub state_code: String,
+        /// GST registration for this state; required to sell from a state other than the organization's.
+        pub gstin: Option<String>,
         pub address: Option<String>, pub is_default: bool, pub is_active: bool,
     }
     pub struct StockRow {

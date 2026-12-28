@@ -226,6 +226,15 @@ async fn warehouses(pool: PgPool) {
     let main_path = format!("/warehouses/{}", main["id"].as_str().unwrap());
     app.put(&main_path, body("MAIN", true, true)).await;
     assert_eq!(app.put(&path, body("PUN", false, false)).await["is_active"], false);
+    let mut own = body("PUN", false, true);
+    own["gstin"] = json!(format!(" {} ", common::gstin("27").to_lowercase()));
+    assert_eq!(app.put(&path, own.clone()).await["gstin"], common::gstin("27"));
+    assert_eq!(app.get("/warehouses").await[1]["gstin"], common::gstin("27"));
+    for wrong in [common::gstin("24"), "27AAPFU0939F1ZX".into(), "27".into()] {
+        own["gstin"] = json!(wrong);
+        let e = app.fails("PUT", &path, Some(own.clone()), 422, "VALIDATION_FAILED").await;
+        assert!(e["error"]["fields"]["gstin"].is_string(), "{e}");
+    }
     app.as_role("Cashier")
         .await
         .fails("POST", "/warehouses", Some(body("Y", false, true)), 403, "FORBIDDEN")

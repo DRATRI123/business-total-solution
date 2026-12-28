@@ -30,6 +30,16 @@ quantity. The credit note that completes a full return takes the invoice's remai
 Restocked goods go back to the original warehouse and batch at the original cost. The credit note settles the invoice
 up to its amount due; the rest stays as customer advance on the receivable account.
 
+## Advances and refunds
+A customer's advance is their receipts not allocated plus credit-note remainders, less earlier uses (`advance_uses`).
+It can be applied to open invoices (settles them; no journal entry, as both sit on Receivable) or paid out: a payment with
+direction `out` to a customer is a refund, never above the available advance, consumed oldest first. Orders are not blocked by it.
+
+## Several GST registrations
+The seller on an invoice is the warehouse's registration. A warehouse outside the organization's state must have its own
+GSTIN before anything is quoted, approved or sold from it (409 INVALID_STATE). A transfer between warehouses of different
+states is a taxable supply between two registrations and is refused until transfer invoices exist.
+
 ## Journal postings (`ref_type`, unique per document)
 | Document | Debit | Credit |
 |---|---|---|
@@ -39,7 +49,7 @@ up to its amount due; the rest stays as customer advance on the receivable accou
 | `credit_note` | Sales returns, Output GST, Round off | Receivable [customer] |
 | `credit_note_cogs` | Inventory (restocked at cost) | Cost of goods |
 | `payment` in | Cash (cash) or Bank (all else) | Receivable [customer] |
-| `payment` out | Payable [supplier] | Cash or Bank |
+| `payment` out | Payable [supplier], or Receivable [customer] for a refund | Cash or Bank |
 | `stock_adjustment` | Inventory (gain) or Stock adjustment (loss) | the other |
 | `opening_stock` | Inventory | Opening equity |
 

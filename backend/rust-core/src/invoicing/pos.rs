@@ -160,7 +160,7 @@ pub(crate) async fn sell(tx: &mut Tx, s: &Session, input: &PosSaleInput) -> ApiR
         invoice_no: &invoice_no,
         order_id: id,
         customer: &customer,
-        warehouse_id: warehouse.id,
+        warehouse: &warehouse,
         device_id: input.offline.as_ref().map(|b| b.device_id),
         date,
         place_of_supply: &priced.place_of_supply,
@@ -179,6 +179,7 @@ pub(crate) async fn sell(tx: &mut Tx, s: &Session, input: &PosSaleInput) -> ApiR
             paid_at: sold_at,
             date,
             allocations: &[(id, t.amount)],
+            refund: false,
         };
         record(tx, s, receipt).await?;
     }

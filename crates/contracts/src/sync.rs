@@ -21,6 +21,7 @@ dto! {
         pub name: String,
         pub warehouse_id: Option<Uuid>,
     }
+    pub struct DeviceUpdate { pub name: String, pub warehouse_id: Option<Uuid>, pub is_active: bool }
     pub struct Device {
         pub id: Uuid,
         /// Invoice series of this till, e.g. "P01".

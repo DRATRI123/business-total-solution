@@ -289,13 +289,18 @@ impl Ctx<'_> {
             if strict && (changed || discounted) {
                 self.need("orders.override_price")?;
             }
+            // A printed bill keeps the rate it was printed with.
+            let gst_rate = match item.gst_rate {
+                Some(printed) if channel == Channel::Pos && !strict => printed,
+                _ => product.gst_rate,
+            };
             let a = compute_line(
                 &LineInput {
                     quantity: item.quantity,
                     unit_price,
                     price_includes_tax: includes_tax,
                     discount_percent: item.discount_percent,
-                    gst_rate: product.gst_rate,
+                    gst_rate,
                 },
                 supply,
             )?;
@@ -308,6 +313,7 @@ impl Ctx<'_> {
                 unit_price: carry.then_some(unit_price),
                 price_includes_tax: carry.then_some(includes_tax),
                 discount_percent: item.discount_percent,
+                gst_rate: (channel == Channel::Pos).then_some(gst_rate),
             });
             lines.push(PricedLine {
                 line: QuoteLine {
@@ -318,7 +324,7 @@ impl Ctx<'_> {
                     price_includes_tax: includes_tax,
                     price_source: resolved.source,
                     discount_percent: item.discount_percent,
-                    gst_rate: product.gst_rate,
+                    gst_rate,
                     discount: a.discount,
                     taxable: a.taxable,
                     cgst: a.cgst,

@@ -324,13 +324,12 @@ impl State {
                     .items
                     .iter()
                     .map(|i| {
-                        let item = self.master[&(SyncEntity::CatalogItem, i.variant_id)].as_ref().unwrap();
                         let line = LineInput {
                             quantity: i.quantity,
                             unit_price: i.unit_price.expect("price"),
                             price_includes_tax: i.price_includes_tax.expect("tax flag"),
                             discount_percent: i.discount_percent,
-                            gst_rate: item["gst_rate"].as_str().unwrap().parse().unwrap(),
+                            gst_rate: i.gst_rate.expect("gst rate"),
                         };
                         compute_line(&line, Supply::IntraState).unwrap()
                     })
@@ -580,6 +579,7 @@ pub fn item(variant_id: Uuid, quantity: Decimal) -> sales::OrderItemInput {
         unit_price: None,
         price_includes_tax: None,
         discount_percent: Decimal::ZERO,
+        gst_rate: None,
     }
 }
 

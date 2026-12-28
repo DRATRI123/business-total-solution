@@ -205,6 +205,7 @@ pub(crate) async fn approve(
     if let Some(name) = inactive {
         return Err(ApiError::conflict("INVALID_STATE", format!("{name} is no longer active")));
     }
+    load_warehouse(tx, Some(order.warehouse_id)).await?.require_registered()?;
     if !req.override_credit {
         customer.require_credit(tx, order.grand_total).await?;
     }
