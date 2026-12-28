@@ -13,7 +13,7 @@ As of 2026-12-28. "Verified" means the orchestrator ran the check; evidence is i
 | Marketing | Verified in sandbox mode; no real message has ever been sent |
 | Docker: web, database, API, marketing, backup, restore | Verified running |
 | Admin web app | Verified in a browser on the production build, desktop and phone width |
-| Independent QA and security review | Done; 11 defects fixed, fixes not yet reviewed independently (QA_REPORT.md) |
+| Independent QA and security review | Done; 11 defects fixed; two agents reviewed the fixes, and what they found is fixed (QA_REPORT.md) |
 | Field and offline POS app (`apps/field`) | Verified on Linux in the real window; receipt printing untested |
 | Windows and Android builds of it | Never built |
 | Schemes, debit notes, inter-state transfer invoices | Not started |

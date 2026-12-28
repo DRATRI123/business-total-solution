@@ -5,12 +5,35 @@ Scope: Rust server, shared crates, offline engine, marketing service, migrations
 
 ## Status after the fixes
 
-All eleven defects and PERF-1/PERF-2 were fixed by agent 00 after this review, and every test named below now passes. The
-fixes have **not** been reviewed by a second agent, and the performance figures were not measured again. Still open:
+All eleven defects and PERF-1/PERF-2 were fixed by agent 00 after this review, and every test named below now passes. Two
+other agents then reviewed the fixes and found the defects listed under "Second review"; those are fixed as well. The
+performance figures were not measured again. Still open:
 
-- QA-03, QA-04: tills are not bound to users, so any cashier can still send a bill for another till. Wrong prices are booked
-  and recorded in the audit log; there is no review screen for them yet.
+- QA-03, QA-04: tills are not bound to users, so any cashier can still send a bill for another till. Differences are booked
+  and recorded in the audit log; there is no review screen for them yet. Using up a till's numbers now takes 1,000 bills, each
+  recorded with its user.
+- Bills of a till that was offline for more than 31 days are refused unless someone with `accounting.read` is signed in on it.
 - PERF-3 and the points under "Low", except `statement_timeout` (now 60 seconds).
+
+### Second review
+Tests: `review_money*.rs` and `review_access*.rs` in `backend/rust-core/tests`, `review_access_sync.rs` in `crates/offline-core/tests`.
+
+| Severity | Found | Now |
+|---|---|---|
+| High | Batch-tracked goods sold before they arrived never met their receipt; cost of goods stayed 0 | What arrives covers them first, whatever the batch |
+| High | Migration 0007 stopped when a supplier invoice was booked as `INV-1` and `inv-1` | Old repeats are marked, exempt and listed in the audit log |
+| High | 0007 took every open order for one of a registered seller | Decided from the GST on the order |
+| High | Hanging up during a login freed its hashing slot | The slot belongs to the running hash; at most 100 wait |
+| High | The login limiter stored e-mail texts of up to 2 MB | Refused above 254 characters, purged every minute, capped |
+| High | Phones with a cursor from before the upgrade never synced again | Any unreadable cursor starts the sync afresh |
+| Medium | Token refresh and password reset could deadlock | Compatible row lock |
+| Medium | Existing accountants lacked `accounting.close` | Added by 0007 |
+| Medium | Without `products.read` or `inventory.read` a phone kept old customers and stock | It drops them |
+| Medium | A misspelt field opened closed books | The field is required |
+| Medium | Offline discounts and bills from another warehouse were not in the audit log | Recorded |
+| Medium | An offline credit bill over the limit was refused, against decision 17 | Booked and recorded |
+| Medium | Dashboard profit and returns used the guessed cost | Real cost |
+| Low | Free bills entered closed periods; rounding left value on empty shelves; database failures and IPv6 floods locked users out | Fixed |
 
 The rest of this document is the report as delivered.
 
