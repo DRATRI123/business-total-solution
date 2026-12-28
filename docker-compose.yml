@@ -5,10 +5,16 @@ x-app-env: &app-env
   DATABASE_URL: postgres://businessos:${APP_DB_PASSWORD:?set in .env}@db:5432/${APP_DB_NAME:-businessos}
   JWT_SECRET: ${JWT_SECRET:?set in .env}
 
+# Without limits the logs would fill the disk.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "5" }
+
 services:
   db:
     image: postgres:16
     restart: unless-stopped
+    logging: *logging
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD}
@@ -32,6 +38,7 @@ services:
   server:
     image: businessos-server
     restart: unless-stopped
+    logging: *logging
     environment:
       <<: *app-env
       BIND_ADDR: 0.0.0.0:8080
@@ -45,6 +52,7 @@ services:
     image: businessos-marketing
     build: { context: ., dockerfile: infrastructure/docker/marketing.Dockerfile }
     restart: unless-stopped
+    logging: *logging
     command: ["marketing-api"]
     environment: &marketing-env
       <<: *app-env
@@ -57,6 +65,7 @@ services:
   marketing-worker:
     image: businessos-marketing
     restart: unless-stopped
+    logging: *logging
     command: ["marketing-worker"]
     environment: *marketing-env
     env_file: [{ path: .env.marketing, required: false }]
@@ -65,6 +74,7 @@ services:
   web:
     build: { context: ., dockerfile: infrastructure/docker/web.Dockerfile }
     restart: unless-stopped
+    logging: *logging
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:-:80}
     ports: ["80:80", "443:443"]
