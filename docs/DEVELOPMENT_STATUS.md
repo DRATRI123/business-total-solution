@@ -15,7 +15,8 @@ As of 2026-12-28. "Verified" means the orchestrator ran the check; evidence is i
 | Admin web app | Verified in a browser on the production build, desktop and phone width |
 | Independent QA and security review | Done; 11 defects fixed, fixes not yet reviewed independently (QA_REPORT.md) |
 | Field and offline POS app (`apps/field`) | Verified on Linux in the real window; receipt printing untested |
-| Windows and Android builds of it | Never built |
+| Android app | Built (64-bit, Android 8+); sign-in, key store, bill, sync and restart verified in an emulator; screens and real phones untested |
+| Windows build of the field app | Never built |
 | Schemes, debit notes, inter-state transfer invoices | Not started |
 | Portals, online store | Not started |
 | Payment gateway, courier, e-invoice, e-way bill, Tally, Shopify | Not started; need your accounts |

@@ -11,7 +11,7 @@ pnpm install
 pnpm --filter @businessos/field tauri dev      # needs a server, see docs/DEPLOYMENT.md
 ```
 
-Sign in with the server's address. Plain `http` is accepted for localhost only.
+Sign in with the server's address. Plain `http` is accepted for localhost only, so a phone needs a server with `https`.
 
 Linux needs `libwebkit2gtk-4.1-dev librsvg2-dev libdbus-1-dev`, and at run time a Secret Service such as GNOME Keyring or
 KWallet.
@@ -22,13 +22,37 @@ KWallet.
 | -------- | ---------------------------------------------------------- | ------------------------------------------------------ |
 | Linux    | `pnpm tauri build --bundles deb`                           | debug binary run, debug package made but not installed |
 | Windows  | `pnpm tauri build --bundles nsis`, on Windows              | not built yet                                          |
-| Android  | `pnpm tauri android init`, then `pnpm tauri android build` | not built yet                                          |
+| Android  | see below                                                  | built; tested without its screens, see below           |
 
-Android needs the SDK and NDK. After `android init`:
+### Android
 
-- commit `src-tauri/gen/android`;
-- set `android:allowBackup="false"` in its manifest: a restored database would come back without its key;
-- try sign-in and a restart on a real phone first, because the key store there has never been run.
+Needs JDK 21, the Android SDK (platform 37, build tools 37) and the NDK, with `ANDROID_HOME`, `NDK_HOME` and `JAVA_HOME`
+set, and `rustup target add aarch64-linux-android`. The Android project is `src-tauri/gen/android`; do not run
+`tauri android init` again, it would overwrite our changes.
+
+```
+pnpm tauri android build --apk --split-per-abi --target aarch64
+```
+
+The result is `app/build/outputs/apk/arm64/release/app-arm64-release.apk` in that project, for 64-bit phones from Android 8.
+To be installed it must be signed. Create a key with `keytool`, keep it and a backup outside the repository, and describe it
+in `src-tauri/gen/android/keystore.properties` (ignored by Git):
+
+```
+storeFile=/safe/place/businessos.jks
+storePassword=...
+keyAlias=...
+keyPassword=...
+```
+
+Android only updates an app that is signed with the same key. Changing or losing the key means removing the app, and its
+unsent records with it.
+
+**Tested** on 2026-12-28 in an emulator (Android 14, x86-64, no hardware acceleration) with a temporary build that called the
+app's Rust code directly: sign-in, the Android key store, the encrypted database, a till, an offline-priced bill, sync, and
+all of it again after the app was killed.
+**Not tested**: the screens on Android (the browser component of that emulator crashes on any page, its own test app
+included), and a real phone. Try sign-in, a sale, the keyboard and a restart on a real phone before staff use it.
 
 ## Where things live
 
