@@ -12,9 +12,11 @@ export const queryClient = new QueryClient({
   },
 });
 
+const env = import.meta.env as { VITE_API_URL?: string; VITE_MARKETING_URL?: string };
+
 export const http = new HttpClient({
-  baseUrl: import.meta.env.VITE_API_URL ?? "",
-  marketingBaseUrl: import.meta.env.VITE_MARKETING_URL ?? import.meta.env.VITE_API_URL ?? "",
+  baseUrl: env.VITE_API_URL ?? "",
+  marketingBaseUrl: env.VITE_MARKETING_URL ?? env.VITE_API_URL ?? "",
   onSession: (s) => {
     const current = session.get();
     if (current.status === "ready" && current.me.user.id !== s.me.user.id) queryClient.clear();

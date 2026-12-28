@@ -147,7 +147,9 @@ export function Menu({ label, items, trigger }: { label: string; items: MenuItem
   if (items.length === 0) return null;
   return (
     <DropdownMenu.Root>
-      <DropdownMenu.Trigger asChild>{trigger ?? <IconButton label={label} icon={EllipsisVertical} />}</DropdownMenu.Trigger>
+      <DropdownMenu.Trigger asChild>
+        {trigger ?? <IconButton label={label} icon={EllipsisVertical} />}
+      </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
           align="end"

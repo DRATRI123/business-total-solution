@@ -71,7 +71,15 @@ export function LoginPage() {
         </Notice>
       )}
       {session.status === "unreachable" && (
-        <Notice tone="bad" className="mb-4" action={<Button size="sm" onClick={() => void resumeSession()}>Try again</Button>}>
+        <Notice
+          tone="bad"
+          className="mb-4"
+          action={
+            <Button size="sm" onClick={() => void resumeSession()}>
+              Try again
+            </Button>
+          }
+        >
           {session.message}
         </Notice>
       )}
@@ -124,11 +132,24 @@ export function RegisterPage() {
             hint="Where goods are sent from; decides CGST and SGST or IGST."
             options={STATES.map(([code]) => [code, stateLabel(code)] as const)}
           />
-          <TextField name="gstin" label="GSTIN" hint="Leave blank if not registered." maxLength={15} className="[&_input]:uppercase" />
+          <TextField
+            name="gstin"
+            label="GSTIN"
+            hint="Leave blank if not registered."
+            maxLength={15}
+            className="[&_input]:uppercase"
+          />
         </FormGrid>
         <TextField name="full_name" label="Your name" autoComplete="name" required />
         <TextField name="email" label="Email" type="email" autoComplete="username" required />
-        <TextField name="password" label="Password" type="password" autoComplete="new-password" hint="At least 10 characters." required />
+        <TextField
+          name="password"
+          label="Password"
+          type="password"
+          autoComplete="new-password"
+          hint="At least 10 characters."
+          required
+        />
         <SubmitButton state={state}>Register</SubmitButton>
       </ApiFormView>
     </AuthLayout>

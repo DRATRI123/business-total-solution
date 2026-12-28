@@ -49,7 +49,11 @@ function PurchaseActions() {
   );
 }
 
-function SupplierFilter({ list }: { list: { filters: Record<"supplier_id", string>; setFilter: (k: "supplier_id", v: string) => void } }) {
+function SupplierFilter({
+  list,
+}: {
+  list: { filters: Record<"supplier_id", string>; setFilter: (k: "supplier_id", v: string) => void };
+}) {
   const id = list.filters.supplier_id;
   const can = useCan();
   const supplier = useQuery({
@@ -88,9 +92,22 @@ export function PurchaseOrdersPage() {
         fetch={(signal) => api.purchaseOrders.list(list.query, signal)}
         rowKey={(p) => p.id}
         onOpen={(p) => void navigate(`/purchases/${p.id}`)}
-        empty={<EmptyState title="No purchase orders yet">Order from a supplier, then receive the goods against the order.</EmptyState>}
+        empty={
+          <EmptyState title="No purchase orders yet">
+            Order from a supplier, then receive the goods against the order.
+          </EmptyState>
+        }
         columns={[
-          { id: "no", header: "Order", cell: (p) => <Two top={<TextLink to={`/purchases/${p.id}`}>{p.po_no}</TextLink>} sub={formatTimestampDate(p.created_at, tz)} /> },
+          {
+            id: "no",
+            header: "Order",
+            cell: (p) => (
+              <Two
+                top={<TextLink to={`/purchases/${p.id}`}>{p.po_no}</TextLink>}
+                sub={formatTimestampDate(p.created_at, tz)}
+              />
+            ),
+          },
           { id: "supplier", header: "Supplier", cell: (p) => p.supplier_name },
           { id: "expected", header: "Expected", from: "md", cell: (p) => formatDate(p.expected_date) },
           { id: "warehouse", header: "Deliver to", from: "lg", cell: (p) => p.warehouse_name },
@@ -108,7 +125,10 @@ export function PurchaseOrderPage() {
   const tz = useTimezone();
   const intent = useIntent();
   const [cancelling, setCancelling] = useState(false);
-  const po = useQuery({ queryKey: ["purchase-order", id], queryFn: ({ signal }) => api.purchaseOrders.get(id, signal) });
+  const po = useQuery({
+    queryKey: ["purchase-order", id],
+    queryFn: ({ signal }) => api.purchaseOrders.get(id, signal),
+  });
   const p = po.data;
   if (!p) return po.error ? <ErrorState error={po.error} onRetry={() => void po.refetch()} /> : <PageSkeleton />;
   const open = p.status === "ordered" || p.status === "partially_received";
@@ -119,7 +139,11 @@ export function PurchaseOrderPage() {
       meta={
         <>
           <Status value={p.status} labels={PO_STATUS} />
-          {can("suppliers.read") ? <TextLink to={`/suppliers/${p.supplier_id}`}>{p.supplier_name}</TextLink> : <span>{p.supplier_name}</span>}
+          {can("suppliers.read") ? (
+            <TextLink to={`/suppliers/${p.supplier_id}`}>{p.supplier_name}</TextLink>
+          ) : (
+            <span>{p.supplier_name}</span>
+          )}
         </>
       }
       actions={
@@ -130,7 +154,10 @@ export function PurchaseOrderPage() {
               <Link to={`/goods-receipts/new?po=${id}`}>Receive goods</Link>
             </Button>
             {p.status === "ordered" && (
-              <Menu label="More actions" items={[{ label: "Cancel order", icon: Ban, danger: true, onSelect: () => setCancelling(true) }]} />
+              <Menu
+                label="More actions"
+                items={[{ label: "Cancel order", icon: Ban, danger: true, onSelect: () => setCancelling(true) }]}
+              />
             )}
           </>
         )
@@ -155,7 +182,13 @@ export function PurchaseOrderPage() {
             },
             { id: "cost", header: "Cost", align: "right", from: "sm", cell: (i) => inr(i.unit_cost) },
             { id: "gst", header: "GST", align: "right", from: "md", cell: (i) => percent(i.gst_rate) },
-            { id: "value", header: "Before GST", align: "right", from: "sm", cell: (i) => inr(dec(i.quantity).times(dec(i.unit_cost))) },
+            {
+              id: "value",
+              header: "Before GST",
+              align: "right",
+              from: "sm",
+              cell: (i) => inr(dec(i.quantity).times(dec(i.unit_cost))),
+            },
           ]}
         />
         <Panel>
@@ -164,7 +197,12 @@ export function PurchaseOrderPage() {
             items={[
               ["Before GST", inr(p.taxable_total)],
               ["GST", isZero(p.tax_total) ? "None" : inr(p.tax_total)],
-              ["Total", <span key="t" className="figure-type ledger-total text-xl">{inr(p.grand_total)}</span>],
+              [
+                "Total",
+                <span key="t" className="figure-type ledger-total text-xl">
+                  {inr(p.grand_total)}
+                </span>,
+              ],
               ["Ordered on", formatTimestampDate(p.created_at, tz)],
               ["Expected", formatDate(p.expected_date)],
               ["Deliver to", p.warehouse_name],
@@ -209,19 +247,49 @@ export function GoodsReceiptsPage() {
         list={list}
         fetch={(signal) => api.goodsReceipts.list(list.query, signal)}
         rowKey={(r) => r.id}
-        empty={<EmptyState title="No goods received yet">A receipt adds stock and books the supplier's bill in one step.</EmptyState>}
+        empty={
+          <EmptyState title="No goods received yet">
+            A receipt adds stock and books the supplier's bill in one step.
+          </EmptyState>
+        }
         columns={[
-          { id: "no", header: "Receipt", cell: (r) => <Two top={r.receipt_no} sub={formatTimestampDate(r.created_at, tz)} /> },
+          {
+            id: "no",
+            header: "Receipt",
+            cell: (r) => <Two top={r.receipt_no} sub={formatTimestampDate(r.created_at, tz)} />,
+          },
           {
             id: "supplier",
             header: "Supplier",
-            cell: (r) => (can("suppliers.read") ? <TextLink to={`/suppliers/${r.supplier_id}`}>{r.supplier_name}</TextLink> : r.supplier_name),
+            cell: (r) =>
+              can("suppliers.read") ? (
+                <TextLink to={`/suppliers/${r.supplier_id}`}>{r.supplier_name}</TextLink>
+              ) : (
+                r.supplier_name
+              ),
           },
-          { id: "bill", header: "Supplier bill", from: "sm", cell: (r) => <Two top={r.supplier_invoice_no} sub={formatDate(r.supplier_invoice_date)} /> },
-          { id: "po", header: "Order", from: "lg", cell: (r) => r.purchase_order_id && <TextLink to={`/purchases/${r.purchase_order_id}`}>Open order</TextLink> },
+          {
+            id: "bill",
+            header: "Supplier bill",
+            from: "sm",
+            cell: (r) => <Two top={r.supplier_invoice_no} sub={formatDate(r.supplier_invoice_date)} />,
+          },
+          {
+            id: "po",
+            header: "Order",
+            from: "lg",
+            cell: (r) =>
+              r.purchase_order_id && <TextLink to={`/purchases/${r.purchase_order_id}`}>Open order</TextLink>,
+          },
           { id: "warehouse", header: "Warehouse", from: "lg", cell: (r) => names.get(r.warehouse_id) },
           { id: "taxable", header: "Before GST", align: "right", from: "md", cell: (r) => inr(r.taxable_total) },
-          { id: "tax", header: "GST", align: "right", from: "md", cell: (r) => inr(dec(r.cgst_total).plus(dec(r.sgst_total)).plus(dec(r.igst_total))) },
+          {
+            id: "tax",
+            header: "GST",
+            align: "right",
+            from: "md",
+            cell: (r) => inr(dec(r.cgst_total).plus(dec(r.sgst_total)).plus(dec(r.igst_total))),
+          },
           { id: "total", header: "Total", align: "right", cell: (r) => inr(r.grand_total) },
         ]}
       />

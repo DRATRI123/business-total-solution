@@ -54,7 +54,8 @@ export function lineProblem(l: Line): Partial<Record<"quantity" | "price" | "dis
   else if (places(l.quantity) > 3) out.quantity = "At most 3 decimals";
   if (l.price !== null && (!isDecimal(l.price) || dec(l.price).lt(0))) out.price = "Enter a price";
   else if (l.price !== null && places(l.price) > 4) out.price = "At most 4 decimals";
-  if (l.discount && (!isDecimal(l.discount) || dec(l.discount).lt(0) || dec(l.discount).gt(100))) out.discount = "0 to 100";
+  if (l.discount && (!isDecimal(l.discount) || dec(l.discount).lt(0) || dec(l.discount).gt(100)))
+    out.discount = "0 to 100";
   return out;
 }
 
@@ -84,7 +85,9 @@ function OrderForm({ initialCustomer }: { initialCustomer?: Customer }) {
   const intent = useIntent();
   const warehouses = useWarehouses();
   const [customer, setCustomer] = useState<Customer | null>(initialCustomer ?? null);
-  const [channel, setChannel] = useState<Channel>(initialCustomer ? CHANNEL_FOR[initialCustomer.customer_type] : "direct");
+  const [channel, setChannel] = useState<Channel>(
+    initialCustomer ? CHANNEL_FOR[initialCustomer.customer_type] : "direct",
+  );
   const [warehouse, setWarehouse] = useState("");
   const [externalRef, setExternalRef] = useState("");
   const [notes, setNotes] = useState("");
@@ -118,12 +121,14 @@ function OrderForm({ initialCustomer }: { initialCustomer?: Customer }) {
   const dirty = lines.length > 0 && !saved;
   const blocker = useBlocker(({ nextLocation }) => dirty && !pending && nextLocation.pathname !== "/orders/new");
 
-  const patch = (i: number, change: Partial<Line>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...change } : l)));
+  const patch = (i: number, change: Partial<Line>) =>
+    setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...change } : l)));
   const add = (item: CatalogItem) =>
     setLines((ls) => {
       const i = ls.findIndex((l) => l.item.variant_id === item.variant_id);
       const existing = ls[i];
-      if (!existing) return [...ls, { item, quantity: "1", price: null, includesTax: item.sale_price_includes_tax, discount: "" }];
+      if (!existing)
+        return [...ls, { item, quantity: "1", price: null, includesTax: item.sale_price_includes_tax, discount: "" }];
       const quantity = isDecimal(existing.quantity) ? dec(existing.quantity).plus(1).toFixed() : "1";
       return ls.map((l, j) => (j === i ? { ...l, quantity } : l));
     });
@@ -151,7 +156,9 @@ function OrderForm({ initialCustomer }: { initialCustomer?: Customer }) {
           ? Object.entries(e.fields).map(([f, p]) => {
               const at = /^items[.[](\d+)\]?\.(\w+)/.exec(f);
               const line = at && lines[Number(at[1])];
-              return sentence(line ? `${line.item.name}: ${at[2]!.replace(/_/g, " ")} ${p}` : `${f.replace(/_/g, " ")} ${p}`);
+              return sentence(
+                line ? `${line.item.name}: ${at[2]!.replace(/_/g, " ")} ${p}` : `${f.replace(/_/g, " ")} ${p}`,
+              );
             })
           : [errorMessage(e)],
       );
@@ -173,7 +180,12 @@ function OrderForm({ initialCustomer }: { initialCustomer?: Customer }) {
         <div className="flex min-w-0 flex-col gap-5">
           <Panel>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Customer" required error={tried && !customer ? "Choose a customer" : undefined} className="sm:col-span-2">
+              <Field
+                label="Customer"
+                required
+                error={tried && !customer ? "Choose a customer" : undefined}
+                className="sm:col-span-2"
+              >
                 <CustomerPicker
                   label={customer?.name ?? null}
                   onPick={(c) => {
@@ -207,7 +219,8 @@ function OrderForm({ initialCustomer }: { initialCustomer?: Customer }) {
             </div>
             {customer && customer.status !== "approved" && (
               <Notice tone="wait" className="mt-4">
-                {customer.name} is {PARTY_STATUS[customer.status].toLowerCase()}. You can take the order, but it cannot be approved until the customer is.
+                {customer.name} is {PARTY_STATUS[customer.status].toLowerCase()}. You can take the order, but it cannot
+                be approved until the customer is.
               </Notice>
             )}
           </Panel>
@@ -237,21 +250,45 @@ function OrderForm({ initialCustomer }: { initialCustomer?: Customer }) {
                         <Two top={l.item.name} sub={l.item.sku} />
                         {q && (
                           <span className={isShort ? "text-sm font-[560] text-haldi-ink" : "text-sm text-ink-3"}>
-                            {isShort ? `Only ${qty(q.available)} available` : `${qty(q.available)} ${l.item.unit} available`}
+                            {isShort
+                              ? `Only ${qty(q.available)} available`
+                              : `${qty(q.available)} ${l.item.unit} available`}
                           </span>
                         )}
                         {can("orders.override_price") && (
                           <div className="mt-2 flex flex-wrap items-end gap-2">
                             {l.price === null ? (
-                              <Button size="sm" variant="link" onClick={() => patch(i, { price: q?.unit_price ?? l.item.sale_price, includesTax: q?.price_includes_tax ?? l.includesTax })}>
+                              <Button
+                                size="sm"
+                                variant="link"
+                                onClick={() =>
+                                  patch(i, {
+                                    price: q?.unit_price ?? l.item.sale_price,
+                                    includesTax: q?.price_includes_tax ?? l.includesTax,
+                                  })
+                                }
+                              >
                                 Change price
                               </Button>
                             ) : (
                               <>
-                                <Field label={`Own price, ${l.includesTax ? "with GST" : "plus GST"}`} error={problems[i]?.price} className="w-36">
-                                  <DecimalInput prefix="₹" value={l.price} onChange={(e) => patch(i, { price: e.target.value })} />
+                                <Field
+                                  label={`Own price, ${l.includesTax ? "with GST" : "plus GST"}`}
+                                  error={problems[i]?.price}
+                                  className="w-36"
+                                >
+                                  <DecimalInput
+                                    prefix="₹"
+                                    value={l.price}
+                                    onChange={(e) => patch(i, { price: e.target.value })}
+                                  />
                                 </Field>
-                                <Button size="sm" variant="link" className="mb-1.5" onClick={() => patch(i, { price: null })}>
+                                <Button
+                                  size="sm"
+                                  variant="link"
+                                  className="mb-1.5"
+                                  onClick={() => patch(i, { price: null })}
+                                >
                                   Use list price
                                 </Button>
                               </>
@@ -269,7 +306,11 @@ function OrderForm({ initialCustomer }: { initialCustomer?: Customer }) {
                   className: "w-24 sm:w-28",
                   cell: (l, i) => (
                     <Field label={`Quantity of ${l.item.name}`} hideLabel error={problems[i]?.quantity}>
-                      <DecimalInput value={l.quantity} onChange={(e) => patch(i, { quantity: e.target.value })} onFocus={(e) => e.target.select()} />
+                      <DecimalInput
+                        value={l.quantity}
+                        onChange={(e) => patch(i, { quantity: e.target.value })}
+                        onFocus={(e) => e.target.select()}
+                      />
                     </Field>
                   ),
                 },
@@ -283,7 +324,11 @@ function OrderForm({ initialCustomer }: { initialCustomer?: Customer }) {
                         className: "w-28",
                         cell: (l: Line, i: number) => (
                           <Field label={`Discount on ${l.item.name}`} hideLabel error={problems[i]?.discount}>
-                            <DecimalInput value={l.discount} placeholder="0" onChange={(e) => patch(i, { discount: e.target.value })} />
+                            <DecimalInput
+                              value={l.discount}
+                              placeholder="0"
+                              onChange={(e) => patch(i, { discount: e.target.value })}
+                            />
                           </Field>
                         ),
                       },
@@ -296,7 +341,14 @@ function OrderForm({ initialCustomer }: { initialCustomer?: Customer }) {
                   from: "md",
                   cell: (l) => {
                     const q = quote?.lines.find((x) => x.variant_id === l.item.variant_id);
-                    return q && <Two top={inr(q.unit_price)} sub={l.price === null ? PRICE_SOURCES[q.price_source] : "Own price"} />;
+                    return (
+                      q && (
+                        <Two
+                          top={inr(q.unit_price)}
+                          sub={l.price === null ? PRICE_SOURCES[q.price_source] : "Own price"}
+                        />
+                      )
+                    );
                   },
                 },
                 {
@@ -312,7 +364,13 @@ function OrderForm({ initialCustomer }: { initialCustomer?: Customer }) {
                   id: "remove",
                   header: <span className="sr-only">Remove</span>,
                   className: "w-10",
-                  cell: (l, i) => <IconButton label={`Remove ${l.item.name}`} icon={Trash2} onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))} />,
+                  cell: (l, i) => (
+                    <IconButton
+                      label={`Remove ${l.item.name}`}
+                      icon={Trash2}
+                      onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}
+                    />
+                  ),
                 },
               ]}
             />
@@ -325,7 +383,15 @@ function OrderForm({ initialCustomer }: { initialCustomer?: Customer }) {
         <Panel title="Summary" className="xl:sticky xl:top-5">
           <div className="flex flex-col gap-4" aria-live="polite">
             {quoteError ? (
-              <Notice tone="bad" title="This order cannot be priced" action={<Button size="sm" onClick={retry}>Try again</Button>}>
+              <Notice
+                tone="bad"
+                title="This order cannot be priced"
+                action={
+                  <Button size="sm" onClick={retry}>
+                    Try again
+                  </Button>
+                }
+              >
                 {errorMessage(quoteError)}
               </Notice>
             ) : quote ? (
@@ -342,11 +408,25 @@ function OrderForm({ initialCustomer }: { initialCustomer?: Customer }) {
               </>
             ) : (
               <p className="text-ink-2">
-                {!customer ? "Choose a customer to see prices." : lines.length === 0 ? "Add products to see the total." : valid ? "Calculating" : "Correct the marked items to see the total."}
+                {!customer
+                  ? "Choose a customer to see prices."
+                  : lines.length === 0
+                    ? "Add products to see the total."
+                    : valid
+                      ? "Calculating"
+                      : "Correct the marked items to see the total."}
               </p>
             )}
-            {overCredit && <Notice tone="wait">The total is above the available credit. Approval will need a credit override.</Notice>}
-            {short.length > 0 && <Notice tone="wait">Some items are short in stock. The order can be saved, but not approved until stock arrives.</Notice>}
+            {overCredit && (
+              <Notice tone="wait">
+                The total is above the available credit. Approval will need a credit override.
+              </Notice>
+            )}
+            {short.length > 0 && (
+              <Notice tone="wait">
+                Some items are short in stock. The order can be saved, but not approved until stock arrives.
+              </Notice>
+            )}
             {problem && (
               <Notice tone="bad">
                 {problem.map((p) => (

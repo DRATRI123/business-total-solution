@@ -74,7 +74,13 @@ export function InvoicesPage() {
     <AppPage title={can("invoices.read") ? "Invoices" : "My counter bills"}>
       <InvoicesNav />
       <Filters list={list} search="Search invoice number or customer">
-        <FilterSelect list={list} name="payment_status" label="Payment" all="Any payment status" options={options(PAYMENT_STATUS)} />
+        <FilterSelect
+          list={list}
+          name="payment_status"
+          label="Payment"
+          all="Any payment status"
+          options={options(PAYMENT_STATUS)}
+        />
         <CustomerFilter list={list} />
         <DateFilter list={list} />
       </Filters>
@@ -94,11 +100,21 @@ export function InvoicesPage() {
           {
             id: "no",
             header: "Invoice",
-            cell: (i) => <Two top={<TextLink to={`/invoices/${i.id}`}>{i.invoice_no}</TextLink>} sub={formatDate(i.invoice_date)} />,
+            cell: (i) => (
+              <Two
+                top={<TextLink to={`/invoices/${i.id}`}>{i.invoice_no}</TextLink>}
+                sub={formatDate(i.invoice_date)}
+              />
+            ),
           },
           { id: "customer", header: "Customer", cell: (i) => i.customer_name },
           { id: "due", header: "Due", from: "md", cell: (i) => formatDate(i.due_date) },
-          { id: "status", header: "Payment", from: "sm", cell: (i) => <Status value={i.payment_status} labels={PAYMENT_STATUS} /> },
+          {
+            id: "status",
+            header: "Payment",
+            from: "sm",
+            cell: (i) => <Status value={i.payment_status} labels={PAYMENT_STATUS} />,
+          },
           { id: "total", header: "Total", align: "right", from: "sm", cell: (i) => inr(i.grand_total) },
           { id: "left", header: "Amount due", align: "right", cell: (i) => inr(i.amount_due) },
         ]}
@@ -114,7 +130,12 @@ export function InvoicePage() {
   const invoice = useQuery({ queryKey: ["invoice", id], queryFn: ({ signal }) => api.invoices.get(id, signal) });
   const [dialog, setDialog] = useState<"payment" | "return" | null>(null);
   const i = invoice.data;
-  if (!i) return invoice.error ? <ErrorState error={invoice.error} onRetry={() => void invoice.refetch()} /> : <PageSkeleton />;
+  if (!i)
+    return invoice.error ? (
+      <ErrorState error={invoice.error} onRetry={() => void invoice.refetch()} />
+    ) : (
+      <PageSkeleton />
+    );
   const returnable = i.items.some((l) => dec(l.quantity).gt(dec(l.returned_qty)));
   return (
     <AppPage
@@ -123,7 +144,11 @@ export function InvoicePage() {
       meta={
         <>
           <Status value={i.payment_status} labels={PAYMENT_STATUS} />
-          {can("customers.read") ? <TextLink to={`/customers/${i.customer_id}`}>{i.buyer.name}</TextLink> : <span>{i.buyer.name}</span>}
+          {can("customers.read") ? (
+            <TextLink to={`/customers/${i.customer_id}`}>{i.buyer.name}</TextLink>
+          ) : (
+            <span>{i.buyer.name}</span>
+          )}
           {can("orders.read") && <TextLink to={`/orders/${i.order_id}`}>Order</TextLink>}
         </>
       }
@@ -146,7 +171,11 @@ export function InvoicePage() {
       <StatBand className="mb-5">
         <Stat label="Total" value={inr(i.totals.grand_total)} />
         <Stat label="Settled" value={inr(i.amount_settled)} />
-        <Stat label="Amount due" value={inr(i.amount_due)} note={isZero(i.amount_due) ? undefined : `by ${formatDate(i.due_date)}`} />
+        <Stat
+          label="Amount due"
+          value={inr(i.amount_due)}
+          note={isZero(i.amount_due) ? undefined : `by ${formatDate(i.due_date)}`}
+        />
         <Stat label="Invoice date" value={formatDate(i.invoice_date)} />
       </StatBand>
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_20rem]">
@@ -176,7 +205,9 @@ export function InvoicePage() {
                 id: "qty",
                 header: "Quantity",
                 align: "right",
-                cell: (l) => <Two top={qty(l.quantity)} sub={!isZero(l.returned_qty) && `${qty(l.returned_qty)} returned`} />,
+                cell: (l) => (
+                  <Two top={qty(l.quantity)} sub={!isZero(l.returned_qty) && `${qty(l.returned_qty)} returned`} />
+                ),
               },
               {
                 id: "price",
@@ -185,7 +216,13 @@ export function InvoicePage() {
                 from: "sm",
                 cell: (l) => <Two top={inr(l.unit_price)} sub={l.price_includes_tax ? "with GST" : "plus GST"} />,
               },
-              { id: "disc", header: "Discount", align: "right", from: "lg", cell: (l) => !isZero(l.discount_percent) && percent(l.discount_percent) },
+              {
+                id: "disc",
+                header: "Discount",
+                align: "right",
+                from: "lg",
+                cell: (l) => !isZero(l.discount_percent) && percent(l.discount_percent),
+              },
               { id: "taxable", header: "Taxable", align: "right", from: "md", cell: (l) => inr(l.taxable) },
               { id: "gst", header: "GST", align: "right", from: "md", cell: (l) => percent(l.gst_rate) },
               { id: "total", header: "Total", align: "right", cell: (l) => inr(l.line_total) },
@@ -199,7 +236,11 @@ export function InvoicePage() {
                 rows={i.credit_notes}
                 rowKey={(c) => c.id}
                 columns={[
-                  { id: "no", header: "Credit note", cell: (c) => <Two top={c.credit_note_no} sub={formatTimestampDate(c.created_at, tz)} /> },
+                  {
+                    id: "no",
+                    header: "Credit note",
+                    cell: (c) => <Two top={c.credit_note_no} sub={formatTimestampDate(c.created_at, tz)} />,
+                  },
                   { id: "reason", header: "Reason", cell: (c) => c.reason },
                   { id: "total", header: "Amount", align: "right", cell: (c) => inr(c.grand_total) },
                 ]}
@@ -282,8 +323,7 @@ function ReturnForm({ invoice, onDone }: { invoice: Invoice; onDone: () => void 
       const items = v.items
         .filter((l) => l.quantity && !isZero(l.quantity))
         .map(({ invoice_item_id, quantity, restock }) => ({ invoice_item_id, quantity: quantity!, restock }));
-      if (items.length === 0)
-        return Promise.reject(new Error("Enter the quantity returned for at least one item."));
+      if (items.length === 0) return Promise.reject(new Error("Enter the quantity returned for at least one item."));
       return api.invoices.return(invoice.id, { reason: v.reason, items }, intent);
     },
     success: (c) => `Credit note ${c.credit_note_no} for ${inr(c.grand_total)} created`,
@@ -301,7 +341,10 @@ function ReturnForm({ invoice, onDone }: { invoice: Invoice; onDone: () => void 
             id: "item",
             header: "Item",
             cell: (l) => (
-              <Two top={l.description} sub={[l.batch_no && `Batch ${l.batch_no}`, `${qty(l.left)} can be returned`].filter(Boolean).join(", ")} />
+              <Two
+                top={l.description}
+                sub={[l.batch_no && `Batch ${l.batch_no}`, `${qty(l.left)} can be returned`].filter(Boolean).join(", ")}
+              />
             ),
           },
           {
@@ -309,7 +352,14 @@ function ReturnForm({ invoice, onDone }: { invoice: Invoice; onDone: () => void 
             header: "Returned",
             align: "right",
             className: "w-28",
-            cell: (l, i) => <DecimalField name={`items.${i}.quantity`} label={`Returned quantity of ${l.description}`} hideLabel placeholder="0" />,
+            cell: (l, i) => (
+              <DecimalField
+                name={`items.${i}.quantity`}
+                label={`Returned quantity of ${l.description}`}
+                hideLabel
+                placeholder="0"
+              />
+            ),
           },
           {
             id: "restock",
@@ -317,7 +367,14 @@ function ReturnForm({ invoice, onDone }: { invoice: Invoice; onDone: () => void 
             className: "min-w-36",
             cell: (_, i) => {
               const q = items[i]?.quantity ?? "";
-              return <CheckField name={`items.${i}.restock`} label="Back to stock" disabled={!isDecimal(q) || isZero(q)} className="pt-1.5" />;
+              return (
+                <CheckField
+                  name={`items.${i}.restock`}
+                  label="Back to stock"
+                  disabled={!isDecimal(q) || isZero(q)}
+                  className="pt-1.5"
+                />
+              );
             },
           },
         ]}
@@ -357,8 +414,16 @@ export function CreditNotesPage() {
         rowKey={(c) => c.id}
         empty={<EmptyState title="No credit notes yet">Returning goods from an invoice creates one.</EmptyState>}
         columns={[
-          { id: "no", header: "Credit note", cell: (c) => <Two top={c.credit_note_no} sub={formatTimestampDate(c.created_at, tz)} /> },
-          { id: "invoice", header: "Invoice", cell: (c) => <TextLink to={`/invoices/${c.invoice_id}`}>{c.invoice_no}</TextLink> },
+          {
+            id: "no",
+            header: "Credit note",
+            cell: (c) => <Two top={c.credit_note_no} sub={formatTimestampDate(c.created_at, tz)} />,
+          },
+          {
+            id: "invoice",
+            header: "Invoice",
+            cell: (c) => <TextLink to={`/invoices/${c.invoice_id}`}>{c.invoice_no}</TextLink>,
+          },
           { id: "customer", header: "Customer", from: "sm", cell: (c) => c.customer_name },
           { id: "reason", header: "Reason", from: "md", cell: (c) => c.reason },
           { id: "taxable", header: "Taxable", align: "right", from: "lg", cell: (c) => inr(c.taxable_total) },

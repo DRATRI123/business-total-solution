@@ -38,7 +38,9 @@ export function settle(total: string, entries: readonly TenderEntry[], credit: N
   }
   let problem: string | null = null;
   if (balance.gt(0) && credit !== null && balance.gt(dec(credit)))
-    problem = dec(credit).gt(0) ? `Only ${inr(credit)} of this customer's credit is left.` : "The bill is not fully paid.";
+    problem = dec(credit).gt(0)
+      ? `Only ${inr(credit)} of this customer's credit is left.`
+      : "The bill is not fully paid.";
   return {
     tenders,
     change: received.minus(cash),

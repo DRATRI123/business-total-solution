@@ -26,7 +26,7 @@ export interface ComboboxProps<T> {
 }
 
 /** Search-as-you-type picker; the caller runs the search. */
-export function Combobox<T>(props: ComboboxProps<T>) {
+export function Combobox<T>({ triggerRef, ...props }: ComboboxProps<T>) {
   const [open, setOpen] = useState(false);
   const control = useFieldControl();
   const { items } = props;
@@ -42,18 +42,26 @@ export function Combobox<T>(props: ComboboxProps<T>) {
         <Popover.Trigger asChild>
           <button
             {...control}
-            ref={props.triggerRef}
+            ref={triggerRef}
             type="button"
-            role="combobox"
-            aria-expanded={open}
+            aria-haspopup="dialog"
             aria-label={control.id ? undefined : props.searchLabel}
             disabled={props.disabled}
-            className={cn(inputClass, "flex items-center text-left", props.selected && props.onClear ? "pr-14" : "pr-8")}
+            className={cn(
+              inputClass,
+              "flex items-center text-left",
+              props.selected && props.onClear ? "pr-14" : "pr-8",
+            )}
           >
-            <span className={cn("truncate", !props.selected && "text-ink-3")}>{props.selected ?? props.placeholder}</span>
+            <span className={cn("truncate", !props.selected && "text-ink-3")}>
+              {props.selected ?? props.placeholder}
+            </span>
           </button>
         </Popover.Trigger>
-        <ChevronsUpDown aria-hidden className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-ink-3" />
+        <ChevronsUpDown
+          aria-hidden
+          className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-ink-3"
+        />
         {props.selected && props.onClear && !props.disabled && (
           <button
             type="button"

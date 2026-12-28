@@ -38,8 +38,7 @@ export function inrCompact(v: Numeric | null | undefined) {
   const n = dec(v);
   const abs = n.abs();
   const sign = n.lt(0) ? "\u2212" : "";
-  const short = (d: number, unit: string) =>
-    `${sign}₹${format(abs.div(d), 2).text.replace(/\.?0+$/, "")} ${unit}`;
+  const short = (d: number, unit: string) => `${sign}₹${format(abs.div(d), 2).text.replace(/\.?0+$/, "")} ${unit}`;
   // Above 99.995 lakh two decimals would round to "100 L".
   if (abs.gte(9_999_500)) return short(10_000_000, "Cr");
   if (abs.gte(99_999.5)) return short(100_000, "L");

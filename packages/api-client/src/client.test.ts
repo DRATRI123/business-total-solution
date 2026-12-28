@@ -76,7 +76,10 @@ describe("refresh", () => {
 
   it("gives native apps their refresh token through the store", async () => {
     let stored: string | null = "r1";
-    const refreshTokenStore = { get: async () => stored, set: async (t: string | null) => void (stored = t) };
+    const refreshTokenStore = {
+      get: () => Promise.resolve(stored),
+      set: (t: string | null) => Promise.resolve(void (stored = t)),
+    };
     const { http, fetch } = client(() => json(200, session("a", "r2")), { refreshTokenStore });
     await http.refresh();
     const init = fetch.mock.calls[0]![1] as unknown as { headers: Record<string, string>; body: string };

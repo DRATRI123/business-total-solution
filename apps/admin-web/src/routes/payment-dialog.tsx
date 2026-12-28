@@ -134,7 +134,15 @@ function PaymentForm({ onClose, direction, party: fixed, invoice }: PaymentDialo
         <SelectField name="method" label="Method" required options={options(METHODS)} />
         <TextField
           name="reference"
-          label={{ cash: "Reference", upi: "UPI reference", card: "Card slip number", bank_transfer: "UTR number", cheque: "Cheque number" }[method as PaymentMethod]}
+          label={
+            {
+              cash: "Reference",
+              upi: "UPI reference",
+              card: "Card slip number",
+              bank_transfer: "UTR number",
+              cheque: "Cheque number",
+            }[method as PaymentMethod]
+          }
           required={method === "cheque"}
         />
         <TextField name="paid_at" label="Date and time" type="datetime-local" max={`${today(tz)}T23:59`} required />
@@ -160,7 +168,8 @@ function PaymentForm({ onClose, direction, party: fixed, invoice }: PaymentDialo
       )}
       {invoice && isDecimal(amount ?? "") && dec(amount).gt(dec(invoice.amount_due)) && (
         <Notice>
-          {inr(dec(amount).minus(dec(invoice.amount_due)))} more than is due stays on the customer's account as an advance.
+          {inr(dec(amount).minus(dec(invoice.amount_due)))} more than is due stays on the customer's account as an
+          advance.
         </Notice>
       )}
       <TextAreaField name="notes" label="Notes" rows={2} />
@@ -220,7 +229,12 @@ function Allocations({
           </li>
         ))}
       </ul>
-      <p className={cn("num border-t border-line px-3 py-2 text-right text-sm", left.lt(0) ? "text-bad-ink" : "text-ink-2")}>
+      <p
+        className={cn(
+          "num border-t border-line px-3 py-2 text-right text-sm",
+          left.lt(0) ? "text-bad-ink" : "text-ink-2",
+        )}
+      >
         {left.lt(0) ? `${inr(left.abs())} too much` : `${inr(left)} stays on account`}
       </p>
     </div>

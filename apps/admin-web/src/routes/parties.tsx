@@ -76,7 +76,13 @@ export function CustomersPage() {
         <FilterSelect list={list} name="customer_type" label="Type" all="All types" options={options(CUSTOMER_TYPES)} />
         <FilterSelect list={list} name="status" label="Status" all="Any status" options={options(PARTY_STATUS)} />
         {!!territories.data?.length && (
-          <FilterSelect list={list} name="territory_id" label="Territory" all="All territories" options={treeOptions(territories.data)} />
+          <FilterSelect
+            list={list}
+            name="territory_id"
+            label="Territory"
+            all="All territories"
+            options={treeOptions(territories.data)}
+          />
         )}
       </Filters>
       <PagedTable
@@ -100,8 +106,18 @@ export function CustomersPage() {
           { id: "type", header: "Type", from: "sm", cell: (c) => CUSTOMER_TYPES[c.customer_type] },
           { id: "phone", header: "Phone", from: "lg", cell: (c) => c.phone },
           { id: "state", header: "State", from: "lg", cell: (c) => stateLabel(c.state_code) },
-          { id: "status", header: "Status", from: "sm", cell: (c) => <Status value={c.status} labels={PARTY_STATUS} /> },
-          { id: "outstanding", header: "Outstanding", align: "right", cell: (c) => <Balance value={c.outstanding} kind="customer" /> },
+          {
+            id: "status",
+            header: "Status",
+            from: "sm",
+            cell: (c) => <Status value={c.status} labels={PARTY_STATUS} />,
+          },
+          {
+            id: "outstanding",
+            header: "Outstanding",
+            align: "right",
+            cell: (c) => <Balance value={c.outstanding} kind="customer" />,
+          },
         ]}
       />
       <Dialog open={creating} onOpenChange={setCreating} title="New customer" kind="sheet" size="lg">
@@ -164,7 +180,9 @@ function CustomerForm({ customer, onDone }: { customer?: Customer; onDone: (c: C
       whatsapp_opt_in: start?.whatsapp_opt_in ?? false,
     },
     submit: (v) =>
-      start ? api.customers.update(start.id, { ...v, version: start.version }) : api.customers.create({ ...v, version: null }),
+      start
+        ? api.customers.update(start.id, { ...v, version: start.version })
+        : api.customers.create({ ...v, version: null }),
     success: start ? "Customer saved" : "Customer created",
     onDone,
   });
@@ -172,18 +190,35 @@ function CustomerForm({ customer, onDone }: { customer?: Customer; onDone: (c: C
     <ApiFormView state={state} className="flex flex-col gap-6">
       <FormGrid>
         <TextField name="name" label="Name" required autoFocus className="sm:col-span-2" />
-        <SelectField name="customer_type" label="Type" required placeholder="Choose a type" options={options(CUSTOMER_TYPES)} />
+        <SelectField
+          name="customer_type"
+          label="Type"
+          required
+          placeholder="Choose a type"
+          options={options(CUSTOMER_TYPES)}
+        />
         <TextField name="code" label="Code" hint={start ? undefined : "Leave blank to number it automatically."} />
         <TextField name="contact_person" label="Contact person" />
         <TextField name="phone" label="Phone" type="tel" />
         <TextField name="email" label="Email" type="email" />
-        <SelectField name="territory_id" label="Territory" placeholder="No territory" options={treeOptions(territories.data)} />
+        <SelectField
+          name="territory_id"
+          label="Territory"
+          placeholder="No territory"
+          options={treeOptions(territories.data)}
+        />
       </FormGrid>
       <fieldset>
         <legend className="title-type mb-3 text-lg">Tax and address</legend>
         <FormGrid>
           <StateField />
-          <TextField name="gstin" label="GSTIN" maxLength={15} className="[&_input]:uppercase" hint="Must start with the state's code." />
+          <TextField
+            name="gstin"
+            label="GSTIN"
+            maxLength={15}
+            className="[&_input]:uppercase"
+            hint="Must start with the state's code."
+          />
           <TextField name="drug_license_no" label="Drug licence number" className="sm:col-span-2" />
           <TextAreaField name="billing_address" label="Billing address" />
           <TextAreaField name="shipping_address" label="Shipping address" />
@@ -193,10 +228,20 @@ function CustomerForm({ customer, onDone }: { customer?: Customer; onDone: (c: C
         <fieldset>
           <legend className="title-type mb-3 text-lg">Credit and prices</legend>
           <FormGrid>
-            <DecimalField name="credit_limit" label="Credit limit" prefix="₹" hint="0 means no credit. Blank means no limit." />
+            <DecimalField
+              name="credit_limit"
+              label="Credit limit"
+              prefix="₹"
+              hint="0 means no credit. Blank means no limit."
+            />
             <DecimalField name="credit_days" label="Credit days" required hint="Sets the due date of invoices." />
             {can("pricing.read") && (
-              <SelectField name="price_list_id" label="Price list" placeholder="Channel or standard price" options={(priceLists.data ?? []).map((p) => [p.id, p.name])} />
+              <SelectField
+                name="price_list_id"
+                label="Price list"
+                placeholder="Channel or standard price"
+                options={(priceLists.data ?? []).map((p) => [p.id, p.name])}
+              />
             )}
             <SelectField
               name="status"
@@ -209,7 +254,9 @@ function CustomerForm({ customer, onDone }: { customer?: Customer; onDone: (c: C
         </fieldset>
       ) : (
         !start && (
-          <Notice>New distributors and dealers wait for approval. Someone who may set credit terms can add credit later.</Notice>
+          <Notice>
+            New distributors and dealers wait for approval. Someone who may set credit terms can add credit later.
+          </Notice>
         )
       )}
       <fieldset className="flex flex-col gap-2">
@@ -234,7 +281,12 @@ export function CustomerPage() {
   const [dialog, setDialog] = useState<"edit" | "payment" | null>(null);
   const [approving, setApproving] = useState(false);
   const c = customer.data;
-  if (!c) return customer.error ? <ErrorState error={customer.error} onRetry={() => void customer.refetch()} /> : <PageSkeleton />;
+  if (!c)
+    return customer.error ? (
+      <ErrorState error={customer.error} onRetry={() => void customer.refetch()} />
+    ) : (
+      <PageSkeleton />
+    );
 
   const approve = async () => {
     setApproving(true);
@@ -250,10 +302,7 @@ export function CustomerPage() {
     }
   };
 
-  const tabs = [
-    ...(can("payments.read") ? ([["ledger", "Ledger"]] as const) : []),
-    ["details", "Details"] as const,
-  ];
+  const tabs = [...(can("payments.read") ? ([["ledger", "Ledger"]] as const) : []), ["details", "Details"] as const];
   const tab = tabs.find(([k]) => k === params.get("tab"))?.[0] ?? tabs[0]![0];
   return (
     <AppPage
@@ -286,8 +335,14 @@ export function CustomerPage() {
       }
     >
       <StatBand className="mb-6">
-        <Stat label={isNegative(c.outstanding) ? "Customer advance" : "Outstanding"} value={inr(c.outstanding.replace("-", ""))} />
-        <Stat label="Credit limit" value={c.credit_limit == null ? "No limit" : isZero(c.credit_limit) ? "No credit" : inr(c.credit_limit)} />
+        <Stat
+          label={isNegative(c.outstanding) ? "Customer advance" : "Outstanding"}
+          value={inr(c.outstanding.replace("-", ""))}
+        />
+        <Stat
+          label="Credit limit"
+          value={c.credit_limit == null ? "No limit" : isZero(c.credit_limit) ? "No credit" : inr(c.credit_limit)}
+        />
         <Stat label="Credit days" value={c.credit_days} />
       </StatBand>
       <Tabs label="Customer" tabs={tabs} value={tab} onValueChange={(t) => setParams({ tab: t }, { replace: true })}>
@@ -298,20 +353,45 @@ export function CustomerPage() {
             <Facts
               items={[
                 ["Contact person", c.contact_person],
-                ["Phone", c.phone && <a href={`tel:${c.phone}`} className="underline underline-offset-3">{c.phone}</a>],
-                ["Email", c.email && <a href={`mailto:${c.email}`} className="underline underline-offset-3">{c.email}</a>],
+                [
+                  "Phone",
+                  c.phone && (
+                    <a href={`tel:${c.phone}`} className="underline underline-offset-3">
+                      {c.phone}
+                    </a>
+                  ),
+                ],
+                [
+                  "Email",
+                  c.email && (
+                    <a href={`mailto:${c.email}`} className="underline underline-offset-3">
+                      {c.email}
+                    </a>
+                  ),
+                ],
                 ["GSTIN", c.gstin ?? "Not registered"],
                 ["State", stateLabel(c.state_code)],
                 ["Drug licence", c.drug_license_no],
                 ["Billing address", c.billing_address],
                 ["Shipping address", c.shipping_address],
-                ["Marketing consent", [c.email_opt_in && "Email", c.sms_opt_in && "SMS", c.whatsapp_opt_in && "WhatsApp"].filter(Boolean).join(", ") || "None"],
+                [
+                  "Marketing consent",
+                  [c.email_opt_in && "Email", c.sms_opt_in && "SMS", c.whatsapp_opt_in && "WhatsApp"]
+                    .filter(Boolean)
+                    .join(", ") || "None",
+                ],
               ]}
             />
           </Panel>
         )}
       </Tabs>
-      <Dialog open={dialog === "edit"} onOpenChange={(o) => !o && setDialog(null)} title="Edit customer" kind="sheet" size="lg">
+      <Dialog
+        open={dialog === "edit"}
+        onOpenChange={(o) => !o && setDialog(null)}
+        title="Edit customer"
+        kind="sheet"
+        size="lg"
+      >
         <CustomerForm customer={c} onDone={() => setDialog(null)} />
       </Dialog>
       <PaymentDialog open={dialog === "payment"} onClose={() => setDialog(null)} direction="in" party={c} />
@@ -345,11 +425,20 @@ export function SuppliersPage() {
           </EmptyState>
         }
         columns={[
-          { id: "name", header: "Supplier", cell: (c) => <Two top={<TextLink to={`/suppliers/${c.id}`}>{c.name}</TextLink>} sub={c.code} /> },
+          {
+            id: "name",
+            header: "Supplier",
+            cell: (c) => <Two top={<TextLink to={`/suppliers/${c.id}`}>{c.name}</TextLink>} sub={c.code} />,
+          },
           { id: "phone", header: "Phone", from: "md", cell: (c) => c.phone },
           { id: "gstin", header: "GSTIN", from: "lg", cell: (c) => c.gstin },
           { id: "state", header: "State", from: "sm", cell: (c) => stateLabel(c.state_code) },
-          { id: "outstanding", header: "We owe", align: "right", cell: (c) => <Balance value={c.outstanding} kind="supplier" /> },
+          {
+            id: "outstanding",
+            header: "We owe",
+            align: "right",
+            cell: (c) => <Balance value={c.outstanding} kind="supplier" />,
+          },
         ]}
       />
       <Dialog open={creating} onOpenChange={setCreating} title="New supplier" kind="sheet" size="lg">
@@ -389,7 +478,9 @@ function SupplierForm({ supplier, onDone }: { supplier?: Supplier; onDone: (c: S
       status: start?.status ?? "",
     },
     submit: (v) =>
-      start ? api.suppliers.update(start.id, { ...v, version: start.version }) : api.suppliers.create({ ...v, version: null }),
+      start
+        ? api.suppliers.update(start.id, { ...v, version: start.version })
+        : api.suppliers.create({ ...v, version: null }),
     success: start ? "Supplier saved" : "Supplier created",
     onDone,
   });
@@ -402,7 +493,13 @@ function SupplierForm({ supplier, onDone }: { supplier?: Supplier; onDone: (c: S
         <TextField name="phone" label="Phone" type="tel" />
         <TextField name="email" label="Email" type="email" />
         <StateField />
-        <TextField name="gstin" label="GSTIN" maxLength={15} className="[&_input]:uppercase" hint="Needed to claim input tax." />
+        <TextField
+          name="gstin"
+          label="GSTIN"
+          maxLength={15}
+          className="[&_input]:uppercase"
+          hint="Needed to claim input tax."
+        />
         <TextAreaField name="billing_address" label="Address" className="sm:col-span-2" />
         <DecimalField name="credit_days" label="Credit days" required hint="How long they give you to pay." />
         {start && <SelectField name="status" label="Status" options={options(PARTY_STATUS)} />}
@@ -420,7 +517,12 @@ export function SupplierPage() {
   const supplier = useQuery({ queryKey: ["supplier", id], queryFn: ({ signal }) => api.suppliers.get(id, signal) });
   const [dialog, setDialog] = useState<"edit" | "payment" | null>(null);
   const c = supplier.data;
-  if (!c) return supplier.error ? <ErrorState error={supplier.error} onRetry={() => void supplier.refetch()} /> : <PageSkeleton />;
+  if (!c)
+    return supplier.error ? (
+      <ErrorState error={supplier.error} onRetry={() => void supplier.refetch()} />
+    ) : (
+      <PageSkeleton />
+    );
   return (
     <AppPage
       title={c.name}
@@ -460,7 +562,13 @@ export function SupplierPage() {
         />
       </Panel>
       {can("payments.read") && <Ledger id={id} kind="supplier" name={c.name} />}
-      <Dialog open={dialog === "edit"} onOpenChange={(o) => !o && setDialog(null)} title="Edit supplier" kind="sheet" size="lg">
+      <Dialog
+        open={dialog === "edit"}
+        onOpenChange={(o) => !o && setDialog(null)}
+        title="Edit supplier"
+        kind="sheet"
+        size="lg"
+      >
         <SupplierForm supplier={c} onDone={() => setDialog(null)} />
       </Dialog>
       <PaymentDialog open={dialog === "payment"} onClose={() => setDialog(null)} direction="out" party={c} />
@@ -478,7 +586,11 @@ function Ledger({ id, kind, name }: { id: string; kind: "customer" | "supplier";
   });
   const data = ledger.data;
   const link = (l: PartyLedger["lines"][number]): ReactNode =>
-    l.ref_type === "invoice" && can("invoices.read") ? <TextLink to={`/invoices/${l.ref_id}`}>{l.narration}</TextLink> : l.narration;
+    l.ref_type === "invoice" && can("invoices.read") ? (
+      <TextLink to={`/invoices/${l.ref_id}`}>{l.narration}</TextLink>
+    ) : (
+      l.narration
+    );
   return (
     <section aria-label="Ledger">
       <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
@@ -519,7 +631,13 @@ function Ledger({ id, kind, name }: { id: string; kind: "customer" | "supplier";
           { id: "date", header: "Date", className: "whitespace-nowrap", cell: (l) => formatDate(l.date) },
           { id: "text", header: "Entry", cell: (l) => <Two top={link(l)} sub={refType(l.ref_type)} /> },
           { id: "debit", header: "Debit", align: "right", from: "sm", cell: (l) => !isZero(l.debit) && inr(l.debit) },
-          { id: "credit", header: "Credit", align: "right", from: "sm", cell: (l) => !isZero(l.credit) && inr(l.credit) },
+          {
+            id: "credit",
+            header: "Credit",
+            align: "right",
+            from: "sm",
+            cell: (l) => !isZero(l.credit) && inr(l.credit),
+          },
           {
             id: "balance",
             header: "Balance",

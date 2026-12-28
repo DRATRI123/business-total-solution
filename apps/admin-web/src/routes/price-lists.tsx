@@ -19,15 +19,7 @@ import { useFieldArray, useWatch } from "react-hook-form";
 import { useNavigate, useParams } from "react-router";
 import { z } from "zod";
 import { api } from "../lib/api";
-import {
-  ApiFormView,
-  CheckField,
-  DecimalField,
-  SelectField,
-  SubmitButton,
-  TextField,
-  useApiForm,
-} from "../lib/forms";
+import { ApiFormView, CheckField, DecimalField, SelectField, SubmitButton, TextField, useApiForm } from "../lib/forms";
 import { CHANNELS, options } from "../lib/labels";
 import { AppPage, BackLink, TextLink, Two } from "../lib/list";
 import { VariantPicker, usePriceLists } from "../lib/pickers";
@@ -67,10 +59,18 @@ export function PriceListsPage() {
         }
         columns={[
           { id: "name", header: "Price list", cell: (p) => <TextLink to={`/price-lists/${p.id}`}>{p.name}</TextLink> },
-          { id: "channel", header: "Default for", cell: (p) => (p.channel ? CHANNELS[p.channel] : <span className="text-ink-3">Chosen per customer</span>) },
+          {
+            id: "channel",
+            header: "Default for",
+            cell: (p) => (p.channel ? CHANNELS[p.channel] : <span className="text-ink-3">Chosen per customer</span>),
+          },
           { id: "tax", header: "Prices", from: "sm", cell: (p) => (p.prices_include_tax ? "With GST" : "Plus GST") },
           { id: "items", header: "Prices set", align: "right", from: "sm", cell: (p) => qty(p.item_count) },
-          { id: "status", header: "Status", cell: (p) => <Badge tone={p.is_active ? "ok" : "neutral"}>{p.is_active ? "Active" : "Inactive"}</Badge> },
+          {
+            id: "status",
+            header: "Status",
+            cell: (p) => <Badge tone={p.is_active ? "ok" : "neutral"}>{p.is_active ? "Active" : "Inactive"}</Badge>,
+          },
         ]}
       />
       <Dialog open={creating} onOpenChange={setCreating} title="New price list">
@@ -122,7 +122,11 @@ export function PriceListPage() {
   const can = useCan();
   const lists = usePriceLists();
   const [editing, setEditing] = useState(false);
-  const items = useQuery({ queryKey: ["price-list-items", id], queryFn: ({ signal }) => api.priceLists.items(id, signal), staleTime: 0 });
+  const items = useQuery({
+    queryKey: ["price-list-items", id],
+    queryFn: ({ signal }) => api.priceLists.items(id, signal),
+    staleTime: 0,
+  });
   const list = lists.data?.find((l) => l.id === id);
   const error = items.error ?? lists.error;
   if (error && !(items.data && list)) {
@@ -190,7 +194,8 @@ const itemsSchema = z.object({
       const seen = new Set<string>();
       rows.forEach((r, i) => {
         const key = `${r.variant_id} ${dec(r.min_qty).toFixed()}`;
-        if (seen.has(key)) ctx.addIssue({ code: "custom", path: [i, "min_qty"], message: "Same product and quantity as a row above" });
+        if (seen.has(key))
+          ctx.addIssue({ code: "custom", path: [i, "min_qty"], message: "Same product and quantity as a row above" });
         seen.add(key);
       });
     }),
@@ -199,16 +204,35 @@ const itemsSchema = z.object({
 function ItemsEditor({ list, initial }: { list: PriceList; initial: PriceListItem[] }) {
   const [saved, setSaved] = useState({ items: initial, round: 0 });
   return (
-    <ItemsForm key={saved.round} list={list} items={saved.items} onSaved={(items) => setSaved((v) => ({ items, round: v.round + 1 }))} />
+    <ItemsForm
+      key={saved.round}
+      list={list}
+      items={saved.items}
+      onSaved={(items) => setSaved((v) => ({ items, round: v.round + 1 }))}
+    />
   );
 }
 
-function ItemsForm({ list, items, onSaved }: { list: PriceList; items: PriceListItem[]; onSaved: (i: PriceListItem[]) => void }) {
+function ItemsForm({
+  list,
+  items,
+  onSaved,
+}: {
+  list: PriceList;
+  items: PriceListItem[];
+  onSaved: (i: PriceListItem[]) => void;
+}) {
   const [filter, setFilter] = useState("");
   const state = useApiForm({
     schema: itemsSchema,
-    defaults: { items: items.map(({ variant_id, name, sku, min_qty, price }) => ({ variant_id, name, sku, min_qty, price })) },
-    submit: (v) => api.priceLists.replaceItems(list.id, v.items.map(({ variant_id, min_qty, price }) => ({ variant_id, min_qty, price }))),
+    defaults: {
+      items: items.map(({ variant_id, name, sku, min_qty, price }) => ({ variant_id, name, sku, min_qty, price })),
+    },
+    submit: (v) =>
+      api.priceLists.replaceItems(
+        list.id,
+        v.items.map(({ variant_id, min_qty, price }) => ({ variant_id, min_qty, price })),
+      ),
     success: "Prices saved",
     onDone: onSaved,
   });
@@ -217,7 +241,9 @@ function ItemsForm({ list, items, onSaved }: { list: PriceList; items: PriceList
   const needle = filter.trim().toLowerCase();
   const visible = rows.fields
     .map((f, i) => ({ ...f, i }))
-    .filter((f) => !needle || `${f.name} ${f.sku}`.toLowerCase().includes(needle) || state.form.formState.errors.items?.[f.i]);
+    .filter(
+      (f) => !needle || `${f.name} ${f.sku}`.toLowerCase().includes(needle) || state.form.formState.errors.items?.[f.i],
+    );
 
   return (
     <ApiFormView state={state} guard>
@@ -229,11 +255,19 @@ function ItemsForm({ list, items, onSaved }: { list: PriceList; items: PriceList
             onPick={(v) => {
               setFilter("");
               const breaks = values.filter((r) => r.variant_id === v.variant_id).length;
-              rows.append({ variant_id: v.variant_id, name: v.name, sku: v.sku, min_qty: breaks ? "" : "1", price: breaks ? "" : v.sale_price });
+              rows.append({
+                variant_id: v.variant_id,
+                name: v.name,
+                sku: v.sku,
+                min_qty: breaks ? "" : "1",
+                price: breaks ? "" : v.sale_price,
+              });
             }}
           />
         </div>
-        {rows.fields.length > 10 && <SearchInput value={filter} onValueChange={setFilter} label="Find in this list" className="w-full sm:w-64" />}
+        {rows.fields.length > 10 && (
+          <SearchInput value={filter} onValueChange={setFilter} label="Find in this list" className="w-full sm:w-64" />
+        )}
       </div>
       <DataTable
         label="Prices"
@@ -258,7 +292,9 @@ function ItemsForm({ list, items, onSaved }: { list: PriceList; items: PriceList
             header: "Price",
             align: "right",
             className: "w-32 sm:w-44",
-            cell: (f) => <DecimalField name={`items.${f.i}.price`} label={`Price for ${f.name}`} hideLabel prefix="₹" />,
+            cell: (f) => (
+              <DecimalField name={`items.${f.i}.price`} label={`Price for ${f.name}`} hideLabel prefix="₹" />
+            ),
           },
           {
             id: "remove",

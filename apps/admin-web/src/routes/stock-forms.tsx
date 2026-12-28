@@ -49,11 +49,13 @@ function useStockRows(variantId: string, warehouseId: string) {
   return useQuery({
     queryKey: ["stock-of", variantId, warehouseId],
     enabled: !!variantId && !!warehouseId,
-    queryFn: ({ signal }) => api.stock.list({ variant_id: variantId, warehouse_id: warehouseId, per_page: 200 }, signal),
+    queryFn: ({ signal }) =>
+      api.stock.list({ variant_id: variantId, warehouse_id: warehouseId, per_page: 200 }, signal),
     select: (page) => page.items,
   });
 }
-const batchLabel = (r: StockRow) => `${r.batch_no}${r.expiry_date ? `, exp ${formatExpiry(r.expiry_date)}` : ""} (${qty(r.available)} available)`;
+const batchLabel = (r: StockRow) =>
+  `${r.batch_no}${r.expiry_date ? `, exp ${formatExpiry(r.expiry_date)}` : ""} (${qty(r.available)} available)`;
 
 const adjustSchema = z
   .object({
@@ -135,7 +137,10 @@ function AdjustForm({ initialWarehouse }: { initialWarehouse: string }) {
   const lineError = state.form.formState.errors.lines;
 
   return (
-    <AppPage title={mode === "opening" ? "Opening stock" : "Adjust stock"} back={<BackLink to="/stock">Stock</BackLink>}>
+    <AppPage
+      title={mode === "opening" ? "Opening stock" : "Adjust stock"}
+      back={<BackLink to="/stock">Stock</BackLink>}
+    >
       <ApiFormView state={state} guard className="flex max-w-4xl flex-col gap-5">
         <Panel>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -147,8 +152,20 @@ function AdjustForm({ initialWarehouse }: { initialWarehouse: string }) {
                 ["opening", "Opening stock, when you start using BusinessOS"],
               ]}
             />
-            <SelectField name="warehouse_id" label="Warehouse" required placeholder="Choose a warehouse" options={idOptions(warehouses.data?.filter((w) => w.is_active))} />
-            <TextField name="reason" label="Reason" required className="sm:col-span-2" placeholder="Broken in transit, yearly count" />
+            <SelectField
+              name="warehouse_id"
+              label="Warehouse"
+              required
+              placeholder="Choose a warehouse"
+              options={idOptions(warehouses.data?.filter((w) => w.is_active))}
+            />
+            <TextField
+              name="reason"
+              label="Reason"
+              required
+              className="sm:col-span-2"
+              placeholder="Broken in transit, yearly count"
+            />
           </div>
         </Panel>
         <div>
@@ -165,7 +182,8 @@ function AdjustForm({ initialWarehouse }: { initialWarehouse: string }) {
                 quantity: "",
                 unit_cost: "",
               });
-              if (!getValues("warehouse_id") && warehouses.data?.length === 1) setValue("warehouse_id", warehouses.data[0]!.id);
+              if (!getValues("warehouse_id") && warehouses.data?.length === 1)
+                setValue("warehouse_id", warehouses.data[0]!.id);
             }}
           />
           {lineError?.message && <p className="mt-1 text-xs font-[560] text-bad-ink">{lineError.message}</p>}
@@ -173,7 +191,9 @@ function AdjustForm({ initialWarehouse }: { initialWarehouse: string }) {
         {lines.fields.length === 0 ? (
           <Panel>
             <EmptyState title="No products added">
-              {mode === "opening" ? "Add each product and batch on your shelves." : "Add the products whose count is wrong."}
+              {mode === "opening"
+                ? "Add each product and batch on your shelves."
+                : "Add the products whose count is wrong."}
             </EmptyState>
           </Panel>
         ) : (
@@ -183,10 +203,17 @@ function AdjustForm({ initialWarehouse }: { initialWarehouse: string }) {
                 <li key={f.id} className="py-4 first:pt-0 last:pb-0">
                   <div className="mb-2 flex items-start justify-between gap-3">
                     <p className="font-[600]">{f.name}</p>
-                    <IconButton label={`Remove ${f.name}`} icon={Trash2} className="-my-1.5" onClick={() => lines.remove(i)} />
+                    <IconButton
+                      label={`Remove ${f.name}`}
+                      icon={Trash2}
+                      className="-my-1.5"
+                      onClick={() => lines.remove(i)}
+                    />
                   </div>
                   <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                    {f.track_batches && mode === "count" && <BatchChoice index={i} variantId={f.variant_id} warehouseId={warehouse} />}
+                    {f.track_batches && mode === "count" && (
+                      <BatchChoice index={i} variantId={f.variant_id} warehouseId={warehouse} />
+                    )}
                     {f.track_batches && <NewBatch index={i} opening={mode === "opening"} />}
                     <DecimalField
                       name={`lines.${i}.quantity`}
@@ -196,7 +223,12 @@ function AdjustForm({ initialWarehouse }: { initialWarehouse: string }) {
                       inputMode={mode === "opening" ? "decimal" : "text"}
                     />
                     {can("purchases.read") && (
-                      <DecimalField name={`lines.${i}.unit_cost`} label="Cost per unit" prefix="₹" hint="For added stock. Blank uses the purchase price." />
+                      <DecimalField
+                        name={`lines.${i}.unit_cost`}
+                        label="Cost per unit"
+                        prefix="₹"
+                        hint="For added stock. Blank uses the purchase price."
+                      />
                     )}
                   </div>
                 </li>
@@ -226,7 +258,9 @@ function BatchChoice({ index, variantId, warehouseId }: { index: number; variant
       hint={rows.error ? errorMessage(rows.error) : undefined}
       options={[
         ...(rows.data ?? []).filter((r) => r.batch_id).map((r) => [r.batch_id!, batchLabel(r)] as const),
-        ...(short ? [["none", `Cover the shortfall of ${qty(dec(short.on_hand).abs())} from offline bills`] as const] : []),
+        ...(short
+          ? [["none", `Cover the shortfall of ${qty(dec(short.on_hand).abs())} from offline bills`] as const]
+          : []),
         ["new", "Another batch, by number"],
       ]}
     />
@@ -260,7 +294,8 @@ const transferSchema = z
     if (v.from_warehouse_id && v.from_warehouse_id === v.to_warehouse_id)
       ctx.addIssue({ code: "custom", path: ["to_warehouse_id"], message: "Choose a different warehouse" });
     v.lines.forEach((l, i) => {
-      if (l.track_batches && !l.batch_id) ctx.addIssue({ code: "custom", path: ["lines", i, "batch_id"], message: "Choose a batch" });
+      if (l.track_batches && !l.batch_id)
+        ctx.addIssue({ code: "custom", path: ["lines", i, "batch_id"], message: "Choose a batch" });
     });
   });
 
@@ -288,7 +323,10 @@ export function TransferPage() {
     <AppPage title="Transfer stock" back={<BackLink to="/stock">Stock</BackLink>}>
       {active.length < 2 ? (
         <Panel>
-          <EmptyState title="A transfer needs two warehouses" action={<Button onClick={() => void navigate("/warehouses")}>Open warehouses</Button>}>
+          <EmptyState
+            title="A transfer needs two warehouses"
+            action={<Button onClick={() => void navigate("/warehouses")}>Open warehouses</Button>}
+          >
             Add the second place where you keep stock first.
           </EmptyState>
         </Panel>
@@ -296,8 +334,20 @@ export function TransferPage() {
         <ApiFormView state={state} guard className="flex max-w-4xl flex-col gap-5">
           <Panel>
             <div className="grid gap-4 sm:grid-cols-2">
-              <SelectField name="from_warehouse_id" label="From" required placeholder="Choose a warehouse" options={active} />
-              <SelectField name="to_warehouse_id" label="To" required placeholder="Choose a warehouse" options={active} />
+              <SelectField
+                name="from_warehouse_id"
+                label="From"
+                required
+                placeholder="Choose a warehouse"
+                options={active}
+              />
+              <SelectField
+                name="to_warehouse_id"
+                label="To"
+                required
+                placeholder="Choose a warehouse"
+                options={active}
+              />
               <TextField name="notes" label="Notes" className="sm:col-span-2" />
             </div>
           </Panel>
@@ -307,7 +357,13 @@ export function TransferPage() {
               placeholder={from ? "Add a product" : "Choose where the stock comes from first"}
               disabled={!from}
               onPick={(v) =>
-                lines.append({ variant_id: v.variant_id, name: v.name, track_batches: v.track_batches, batch_id: "", quantity: "" })
+                lines.append({
+                  variant_id: v.variant_id,
+                  name: v.name,
+                  track_batches: v.track_batches,
+                  batch_id: "",
+                  quantity: "",
+                })
               }
             />
             {lineError?.message && <p className="mt-1 text-xs font-[560] text-bad-ink">{lineError.message}</p>}
@@ -317,7 +373,14 @@ export function TransferPage() {
               <ol className="divide-y divide-line">
                 {lines.fields.map((f, i) => (
                   <li key={f.id} className="py-4 first:pt-0 last:pb-0">
-                    <TransferLine index={i} variantId={f.variant_id} name={f.name} tracked={f.track_batches} warehouseId={from} onRemove={() => lines.remove(i)} />
+                    <TransferLine
+                      index={i}
+                      variantId={f.variant_id}
+                      name={f.name}
+                      tracked={f.track_batches}
+                      warehouseId={from}
+                      onRemove={() => lines.remove(i)}
+                    />
                   </li>
                 ))}
               </ol>
@@ -332,7 +395,14 @@ export function TransferPage() {
   );
 }
 
-function TransferLine(p: { index: number; variantId: string; name: string; tracked: boolean; warehouseId: string; onRemove: () => void }) {
+function TransferLine(p: {
+  index: number;
+  variantId: string;
+  name: string;
+  tracked: boolean;
+  warehouseId: string;
+  onRemove: () => void;
+}) {
   const rows = useStockRows(p.variantId, p.warehouseId);
   const loose = rows.data?.find((r) => !r.batch_id);
   return (
@@ -344,16 +414,29 @@ function TransferLine(p: { index: number; variantId: string; name: string; track
             name={`lines.${p.index}.batch_id`}
             label="Batch"
             required
-            placeholder={rows.isPending ? "Loading batches" : rows.data?.some((r) => r.batch_id) ? "Choose a batch" : "No stock here"}
+            placeholder={
+              rows.isPending
+                ? "Loading batches"
+                : rows.data?.some((r) => r.batch_id)
+                  ? "Choose a batch"
+                  : "No stock here"
+            }
             hint={rows.error ? errorMessage(rows.error) : undefined}
-            options={(rows.data ?? []).filter((r) => r.batch_id && dec(r.available).gt(0)).map((r) => [r.batch_id!, batchLabel(r)] as const)}
+            options={(rows.data ?? [])
+              .filter((r) => r.batch_id && dec(r.available).gt(0))
+              .map((r) => [r.batch_id!, batchLabel(r)] as const)}
           />
         ) : (
           <p className="pt-7 text-sm text-ink-2">{rows.data && `${qty(loose?.available)} available`}</p>
         )}
       </div>
       <DecimalField name={`lines.${p.index}.quantity`} label="Quantity" required className="col-span-2 sm:col-span-1" />
-      <IconButton label={`Remove ${p.name}`} icon={Trash2} className="col-start-2 row-start-1 sm:col-start-4 sm:mt-6" onClick={p.onRemove} />
+      <IconButton
+        label={`Remove ${p.name}`}
+        icon={Trash2}
+        className="col-start-2 row-start-1 sm:col-start-4 sm:mt-6"
+        onClick={p.onRemove}
+      />
     </div>
   );
 }

@@ -12,7 +12,15 @@ const Palette = lazy(() => import("./palette"));
 const isMac = /Mac|iPhone|iPad/.test(navigator.userAgent);
 const MOD = isMac ? "⌘" : "Ctrl";
 
-function Sidebar({ onSearch, onHelp, onNavigate }: { onSearch: () => void; onHelp: () => void; onNavigate?: () => void }) {
+function Sidebar({
+  onSearch,
+  onHelp,
+  onNavigate,
+}: {
+  onSearch: () => void;
+  onHelp: () => void;
+  onNavigate?: () => void;
+}) {
   const can = useCan();
   const me = useMe();
   const { pathname } = useLocation();
@@ -87,7 +95,11 @@ function Sidebar({ onSearch, onHelp, onNavigate }: { onSearch: () => void; onHel
             </button>
           }
           items={[
-            { label: theme === "dark" ? "Light theme" : "Dark theme", icon: theme === "dark" ? Sun : Moon, onSelect: toggleTheme },
+            {
+              label: theme === "dark" ? "Light theme" : "Dark theme",
+              icon: theme === "dark" ? Sun : Moon,
+              onSelect: toggleTheme,
+            },
             {
               label: "Keyboard shortcuts",
               icon: Keyboard,
@@ -99,7 +111,8 @@ function Sidebar({ onSearch, onHelp, onNavigate }: { onSearch: () => void; onHel
             {
               label: "Sign out",
               icon: LogOut,
-              onSelect: () => void signOut().catch((e) => toast.error("You are still signed in", { description: errorMessage(e) })),
+              onSelect: () =>
+                void signOut().catch((e) => toast.error("You are still signed in", { description: errorMessage(e) })),
             },
           ]}
         />
@@ -108,7 +121,8 @@ function Sidebar({ onSearch, onHelp, onNavigate }: { onSearch: () => void; onHel
   );
 }
 
-const typing = (t: EventTarget | null) => t instanceof HTMLElement && !!t.closest("input,textarea,select,[contenteditable]");
+const typing = (t: EventTarget | null) =>
+  t instanceof HTMLElement && !!t.closest("input,textarea,select,[contenteditable]");
 const overlayOpen = () => !!document.querySelector('[role="dialog"],[role="alertdialog"],[role="menu"]');
 
 function useShortcuts({ search, help }: { search: () => void; help: () => void }) {
@@ -205,7 +219,11 @@ export function Shell() {
       <div className="sticky top-0 z-30 flex h-13 items-center gap-1 bg-nav px-2 text-nav-ink lg:hidden print:hidden">
         <Drawer.Root open={drawer} onOpenChange={setDrawer}>
           <Drawer.Trigger asChild>
-            <IconButton label="Open menu" icon={MenuIcon} className="text-nav-ink hover:bg-nav-active hover:text-nav-ink" />
+            <IconButton
+              label="Open menu"
+              icon={MenuIcon}
+              className="text-nav-ink hover:bg-nav-active hover:text-nav-ink"
+            />
           </Drawer.Trigger>
           <Drawer.Portal>
             <Drawer.Overlay className="fixed inset-0 z-40 animate-[ui-fade_.15s_ease-out] bg-[#1a0d1e]/55" />
@@ -215,21 +233,39 @@ export function Shell() {
             >
               <Drawer.Title className="sr-only">Menu</Drawer.Title>
               <Drawer.Close asChild>
-                <IconButton label="Close menu" icon={X} className="absolute top-3 right-2 z-10 text-nav-ink-2 hover:bg-nav-active hover:text-nav-ink" />
+                <IconButton
+                  label="Close menu"
+                  icon={X}
+                  className="absolute top-3 right-2 z-10 text-nav-ink-2 hover:bg-nav-active hover:text-nav-ink"
+                />
               </Drawer.Close>
               <Sidebar onSearch={openSearch} onHelp={openHelp} onNavigate={() => setDrawer(false)} />
             </Drawer.Content>
           </Drawer.Portal>
         </Drawer.Root>
         <OrgName />
-        <IconButton label="Search" icon={Search} onClick={openSearch} className="text-nav-ink hover:bg-nav-active hover:text-nav-ink" />
+        <IconButton
+          label="Search"
+          icon={Search}
+          onClick={openSearch}
+          className="text-nav-ink hover:bg-nav-active hover:text-nav-ink"
+        />
       </div>
 
       <main id="main" tabIndex={-1} className="min-w-0 outline-none">
         {navigation.state === "loading" && (
-          <div role="progressbar" aria-label="Loading page" className="fixed inset-x-0 top-0 z-50 h-0.5 animate-pulse bg-haldi" />
+          <div
+            role="progressbar"
+            aria-label="Loading page"
+            className="fixed inset-x-0 top-0 z-50 h-0.5 animate-pulse bg-haldi"
+          />
         )}
-        <div className={cn("mx-auto w-full px-4 py-5 sm:px-7 sm:py-7 print:max-w-none print:p-0", wide ? "max-w-none" : "max-w-[88rem]")}>
+        <div
+          className={cn(
+            "mx-auto w-full px-4 py-5 sm:px-7 sm:py-7 print:max-w-none print:p-0",
+            wide ? "max-w-none" : "max-w-[88rem]",
+          )}
+        >
           <Suspense fallback={<PageSkeleton />}>
             <Outlet />
           </Suspense>

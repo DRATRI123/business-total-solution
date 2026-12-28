@@ -92,7 +92,7 @@ export class HttpClient {
   /** Browser tabs share the cookie, so they must also take turns between them. */
   private exclusively<T>(work: () => Promise<T>): Promise<T> {
     const locks = this.options.refreshTokenStore ? undefined : globalThis.navigator?.locks;
-    return locks ? (locks.request("businessos-refresh", work) as Promise<T>) : work();
+    return locks ? locks.request("businessos-refresh", work) : work();
   }
 
   private async doRefresh() {
@@ -118,7 +118,7 @@ export class HttpClient {
   private async request<T>(method: string, url: string, options: RequestOptions = {}): Promise<T> {
     const target = url + toQuery(options.query);
     let refreshed = false;
-    for (let retries = 0; ; ) {
+    for (let retries = 0; ;) {
       const token = this.accessToken;
       const res = await this.send(method, target, options);
       if (res.ok) return (res.status === 204 ? undefined : await readJson(res)) as T;
@@ -166,7 +166,7 @@ export class HttpClient {
   }
 }
 
-async function readJson(res: Response) {
+async function readJson(res: Response): Promise<unknown> {
   try {
     return await res.json();
   } catch {

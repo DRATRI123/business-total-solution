@@ -1,6 +1,16 @@
 import type { GoodsReceiptInput, PurchaseOrder, Supplier } from "@businessos/api-client";
 import { dec, inr, isDecimal, isZero, qty, sum, today } from "@businessos/format";
-import { Button, DataTable, EmptyState, ErrorState, Facts, IconButton, Notice, PageSkeleton, Panel } from "@businessos/ui";
+import {
+  Button,
+  DataTable,
+  EmptyState,
+  ErrorState,
+  Facts,
+  IconButton,
+  Notice,
+  PageSkeleton,
+  Panel,
+} from "@businessos/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -27,10 +37,16 @@ import { BatchFields, batchField, batchShape, blankBatch, checkBatch } from "./s
 
 /** An estimate for the person typing; the server computes the document. */
 const goodsValue = (items: { quantity?: string; unit_cost?: string }[]) =>
-  sum(items.map((i) => (isDecimal(i.quantity ?? "") && isDecimal(i.unit_cost ?? "") ? dec(i.quantity).times(dec(i.unit_cost)) : 0)));
+  sum(
+    items.map((i) =>
+      isDecimal(i.quantity ?? "") && isDecimal(i.unit_cost ?? "") ? dec(i.quantity).times(dec(i.unit_cost)) : 0,
+    ),
+  );
 
 const NoGstin = ({ supplier }: { supplier: Pick<Supplier, "name" | "gstin"> | null }) =>
-  supplier && !supplier.gstin ? <Notice>{supplier.name} has no GSTIN, so no GST is added and there is no input tax to claim.</Notice> : null;
+  supplier && !supplier.gstin ? (
+    <Notice>{supplier.name} has no GSTIN, so no GST is added and there is no input tax to claim.</Notice>
+  ) : null;
 
 const poSchema = z.object({
   supplier_id: s.id("Choose a supplier"),
@@ -38,7 +54,15 @@ const poSchema = z.object({
   expected_date: s.optionalDate,
   notes: s.optionalText(1000),
   items: z
-    .array(z.object({ variant_id: z.string(), name: z.string(), sku: z.string(), quantity: s.quantity, unit_cost: s.decimal({ places: 4 }) }))
+    .array(
+      z.object({
+        variant_id: z.string(),
+        name: z.string(),
+        sku: z.string(),
+        quantity: s.quantity,
+        unit_cost: s.decimal({ places: 4 }),
+      }),
+    )
     .min(1, "Add at least one product"),
 });
 
@@ -74,7 +98,13 @@ function PurchaseOrderForm({ defaultWarehouse }: { defaultWarehouse: string }) {
       .get(v.product_id)
       .then((p) => p.variants.find((x) => x.id === v.variant_id)?.purchase_price)
       .catch(() => undefined);
-    items.append({ variant_id: v.variant_id, name: v.name, sku: v.sku, quantity: "", unit_cost: cost && !isZero(cost) ? cost : "" });
+    items.append({
+      variant_id: v.variant_id,
+      name: v.name,
+      sku: v.sku,
+      quantity: "",
+      unit_cost: cost && !isZero(cost) ? cost : "",
+    });
   };
 
   return (
@@ -94,7 +124,13 @@ function PurchaseOrderForm({ defaultWarehouse }: { defaultWarehouse: string }) {
                 />
               )}
             </CustomField>
-            <SelectField name="warehouse_id" label="Deliver to" required placeholder="Choose a warehouse" options={idOptions(warehouses.data?.filter((w) => w.is_active))} />
+            <SelectField
+              name="warehouse_id"
+              label="Deliver to"
+              required
+              placeholder="Choose a warehouse"
+              options={idOptions(warehouses.data?.filter((w) => w.is_active))}
+            />
             <TextField name="expected_date" label="Expected on" type="date" />
           </FormGrid>
           <div className="mt-4">
@@ -124,10 +160,24 @@ function PurchaseOrderForm({ defaultWarehouse }: { defaultWarehouse: string }) {
               header: "Cost before GST",
               align: "right",
               className: "w-32 sm:w-40",
-              cell: (f, i) => <DecimalField name={`items.${i}.unit_cost`} label={`Cost of ${f.name}`} hideLabel prefix="₹" />,
+              cell: (f, i) => (
+                <DecimalField name={`items.${i}.unit_cost`} label={`Cost of ${f.name}`} hideLabel prefix="₹" />
+              ),
             },
-            { id: "value", header: "Value", align: "right", from: "sm", cell: (_, i) => inr(goodsValue(values[i] ? [values[i]] : [])), footer: inr(goodsValue(values)) },
-            { id: "remove", header: <span className="sr-only">Remove</span>, className: "w-10", cell: (f, i) => <IconButton label={`Remove ${f.name}`} icon={Trash2} onClick={() => items.remove(i)} /> },
+            {
+              id: "value",
+              header: "Value",
+              align: "right",
+              from: "sm",
+              cell: (_, i) => inr(goodsValue(values[i] ? [values[i]] : [])),
+              footer: inr(goodsValue(values)),
+            },
+            {
+              id: "remove",
+              header: <span className="sr-only">Remove</span>,
+              className: "w-10",
+              cell: (f, i) => <IconButton label={`Remove ${f.name}`} icon={Trash2} onClick={() => items.remove(i)} />,
+            },
           ]}
         />
         <TextAreaField name="notes" label="Notes" />
@@ -163,7 +213,8 @@ const receiptSchema = z
     v.items.forEach((l, i) => {
       if (!l.quantity || isZero(l.quantity)) {
         // On a purchase order a blank line means "not in this delivery".
-        if (!l.purchase_order_item_id) ctx.addIssue({ code: "custom", path: ["items", i, "quantity"], message: "Required" });
+        if (!l.purchase_order_item_id)
+          ctx.addIssue({ code: "custom", path: ["items", i, "quantity"], message: "Required" });
         return;
       }
       if (l.track_batches) checkBatch(l, ["items", i], ctx);
@@ -171,7 +222,11 @@ const receiptSchema = z
         const total = (received.get(l.purchase_order_item_id) ?? dec(0)).plus(dec(l.quantity));
         received.set(l.purchase_order_item_id, total);
         if (total.gt(dec(l.left)))
-          ctx.addIssue({ code: "custom", path: ["items", i, "quantity"], message: `Only ${qty(l.left)} still on order` });
+          ctx.addIssue({
+            code: "custom",
+            path: ["items", i, "quantity"],
+            message: `Only ${qty(l.left)} still on order`,
+          });
       }
     });
   });
@@ -223,7 +278,9 @@ function ReceiptForm({ po, defaultWarehouse }: { po?: PurchaseOrder; defaultWare
         .map((l) => ({
           purchase_order_item_id: l.purchase_order_item_id,
           variant_id: l.variant_id,
-          batch: l.track_batches ? { batch_no: l.batch_no!, mfg_date: l.mfg_date, expiry_date: l.expiry_date, mrp: l.mrp } : null,
+          batch: l.track_batches
+            ? { batch_no: l.batch_no!, mfg_date: l.mfg_date, expiry_date: l.expiry_date, mrp: l.mrp }
+            : null,
           quantity: l.quantity!,
           unit_cost: l.unit_cost,
         }));
@@ -232,7 +289,8 @@ function ReceiptForm({ po, defaultWarehouse }: { po?: PurchaseOrder; defaultWare
     },
     rename: batchField,
     success: (r) => `Goods received: ${r.receipt_no}, ${inr(r.grand_total)}`,
-    onDone: (r) => void navigate(po ? `/purchases/${po.id}` : "/goods-receipts", { replace: true, state: { receipt: r.id } }),
+    onDone: (r) =>
+      void navigate(po ? `/purchases/${po.id}` : "/goods-receipts", { replace: true, state: { receipt: r.id } }),
   });
   const items = useFieldArray({ control: state.form.control, name: "items" });
   const values = useWatch({ control: state.form.control, name: "items" });
@@ -240,7 +298,13 @@ function ReceiptForm({ po, defaultWarehouse }: { po?: PurchaseOrder; defaultWare
   return (
     <AppPage
       title="Receive goods"
-      back={po ? <BackLink to={`/purchases/${po.id}`}>{po.po_no}</BackLink> : <BackLink to="/goods-receipts">Goods receipts</BackLink>}
+      back={
+        po ? (
+          <BackLink to={`/purchases/${po.id}`}>{po.po_no}</BackLink>
+        ) : (
+          <BackLink to="/goods-receipts">Goods receipts</BackLink>
+        )
+      }
     >
       <ApiFormView state={state} guard className="flex max-w-5xl flex-col gap-5">
         <Panel title="Supplier's bill">
@@ -267,7 +331,13 @@ function ReceiptForm({ po, defaultWarehouse }: { po?: PurchaseOrder; defaultWare
                     />
                   )}
                 </CustomField>
-                <SelectField name="warehouse_id" label="Into" required placeholder="Choose a warehouse" options={idOptions(warehouses.data?.filter((w) => w.is_active))} />
+                <SelectField
+                  name="warehouse_id"
+                  label="Into"
+                  required
+                  placeholder="Choose a warehouse"
+                  options={idOptions(warehouses.data?.filter((w) => w.is_active))}
+                />
               </FormGrid>
             )}
             <FormGrid>
@@ -301,7 +371,8 @@ function ReceiptForm({ po, defaultWarehouse }: { po?: PurchaseOrder; defaultWare
           ) : (
             <ol className="divide-y divide-line">
               {items.fields.map((f, i) => {
-                const first = items.fields.findIndex((x) => x.purchase_order_item_id === f.purchase_order_item_id) === i;
+                const first =
+                  items.fields.findIndex((x) => x.purchase_order_item_id === f.purchase_order_item_id) === i;
                 return (
                   <li key={f.id} className="py-4 first:pt-0 last:pb-0">
                     <div className="mb-2 flex items-start justify-between gap-3">
@@ -311,16 +382,35 @@ function ReceiptForm({ po, defaultWarehouse }: { po?: PurchaseOrder; defaultWare
                       </p>
                       <span className="-my-1.5 flex">
                         {f.track_batches && (
-                          <Button size="sm" variant="ghost" icon={Plus} onClick={() => items.insert(i + 1, { ...f, ...blankBatch, quantity: "", unit_cost: values[i]?.unit_cost ?? f.unit_cost })}>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            icon={Plus}
+                            onClick={() =>
+                              items.insert(i + 1, {
+                                ...f,
+                                ...blankBatch,
+                                quantity: "",
+                                unit_cost: values[i]?.unit_cost ?? f.unit_cost,
+                              })
+                            }
+                          >
                             Another batch
                           </Button>
                         )}
-                        {(!po || !first) && <IconButton label={`Remove ${f.name}`} icon={Trash2} onClick={() => items.remove(i)} />}
+                        {(!po || !first) && (
+                          <IconButton label={`Remove ${f.name}`} icon={Trash2} onClick={() => items.remove(i)} />
+                        )}
                       </span>
                     </div>
                     <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
                       {f.track_batches && <BatchFields name={`items.${i}`} />}
-                      <DecimalField name={`items.${i}.quantity`} label="Quantity" required={!po} hint={po ? "Blank if not delivered." : undefined} />
+                      <DecimalField
+                        name={`items.${i}.quantity`}
+                        label="Quantity"
+                        required={!po}
+                        hint={po ? "Blank if not delivered." : undefined}
+                      />
                       <DecimalField name={`items.${i}.unit_cost`} label="Cost before GST" prefix="₹" required />
                     </div>
                   </li>
@@ -335,7 +425,9 @@ function ReceiptForm({ po, defaultWarehouse }: { po?: PurchaseOrder; defaultWare
             Goods value before GST <span className="num font-[600] text-ink">{inr(goodsValue(values))}</span>
           </span>
         </div>
-        <p className="text-sm text-ink-3">This adds the stock and books the bill as payable. Neither can be edited afterwards.</p>
+        <p className="text-sm text-ink-3">
+          This adds the stock and books the bill as payable. Neither can be edited afterwards.
+        </p>
       </ApiFormView>
     </AppPage>
   );

@@ -72,9 +72,7 @@ export function Input({ className, type = "text", ...props }: ComponentProps<"in
 
 /** Amounts and quantities: a text box, because number inputs lose digits and change on scroll. */
 export function DecimalInput({ className, prefix, ...props }: ComponentProps<"input"> & { prefix?: string }) {
-  const input = (
-    <Input inputMode="decimal" className={cn("num text-right", prefix && "pl-7", className)} {...props} />
-  );
+  const input = <Input inputMode="decimal" className={cn("num text-right", prefix && "pl-7", className)} {...props} />;
   if (!prefix) return input;
   return (
     <span className="relative block">
@@ -164,7 +162,10 @@ export function SearchInput({
 }) {
   return (
     <span className={cn("relative block", className)}>
-      <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-ink-3" />
+      <Search
+        aria-hidden
+        className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-ink-3"
+      />
       <input
         type="text"
         role="searchbox"

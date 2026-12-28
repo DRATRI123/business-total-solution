@@ -1,5 +1,15 @@
 import type { Warehouse } from "@businessos/api-client";
-import { daysBetween, dec, formatDateTime, formatExpiry, inr, isZero, qty, stateLabel, today } from "@businessos/format";
+import {
+  daysBetween,
+  dec,
+  formatDateTime,
+  formatExpiry,
+  inr,
+  isZero,
+  qty,
+  stateLabel,
+  today,
+} from "@businessos/format";
 import { Badge, Button, DataTable, Dialog, DialogActions, EmptyState, IconButton } from "@businessos/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Pencil } from "lucide-react";
@@ -29,7 +39,11 @@ function StockNav() {
 }
 
 /** Variant filter that shows a name although the URL only holds the id. */
-function VariantFilter({ list }: { list: { filters: Record<"variant_id", string>; setFilter: (k: "variant_id", v: string) => void } }) {
+function VariantFilter({
+  list,
+}: {
+  list: { filters: Record<"variant_id", string>; setFilter: (k: "variant_id", v: string) => void };
+}) {
   const id = list.filters.variant_id;
   const [picked, setPicked] = useState<{ id: string; name: string } | null>(null);
   const lookup = useQuery({
@@ -81,7 +95,13 @@ export function StockPage() {
       <StockNav />
       <Filters list={list} search="Search product, SKU or batch">
         {(warehouses.data?.length ?? 0) > 1 && (
-          <FilterSelect list={list} name="warehouse_id" label="Warehouse" all="All warehouses" options={idOptions(warehouses.data)} />
+          <FilterSelect
+            list={list}
+            name="warehouse_id"
+            label="Warehouse"
+            all="All warehouses"
+            options={idOptions(warehouses.data)}
+          />
         )}
         <FilterSelect list={list} name="low" label="Level" all="Any level" options={[["true", "Low stock only"]]} />
         <FilterSelect
@@ -104,7 +124,11 @@ export function StockPage() {
         fetch={(signal) => {
           const { low, expiring_days, ...query } = list.query;
           return api.stock.list(
-            { ...query, low: low === "true" || undefined, expiring_days: expiring_days === "" ? undefined : Number(expiring_days) },
+            {
+              ...query,
+              low: low === "true" || undefined,
+              expiring_days: expiring_days === "" ? undefined : Number(expiring_days),
+            },
             signal,
           );
         }}
@@ -125,7 +149,13 @@ export function StockPage() {
           </EmptyState>
         }
         columns={[
-          { id: "name", header: "Product", cell: (r) => <Two top={<TextLink to={`/stock/movements?variant_id=${r.variant_id}`}>{r.name}</TextLink>} sub={r.sku} /> },
+          {
+            id: "name",
+            header: "Product",
+            cell: (r) => (
+              <Two top={<TextLink to={`/stock/movements?variant_id=${r.variant_id}`}>{r.name}</TextLink>} sub={r.sku} />
+            ),
+          },
           {
             id: "batch",
             header: "Batch",
@@ -136,7 +166,11 @@ export function StockPage() {
                   top={r.batch_no ?? <span className="text-ink-3">None</span>}
                   sub={
                     days !== null && (
-                      <span className={days < 0 ? "font-[600] text-bad-ink" : days <= 90 ? "font-[600] text-haldi-ink" : undefined}>
+                      <span
+                        className={
+                          days < 0 ? "font-[600] text-bad-ink" : days <= 90 ? "font-[600] text-haldi-ink" : undefined
+                        }
+                      >
                         {days < 0 ? "Expired" : "Exp"} {formatExpiry(r.expiry_date)}
                       </span>
                     )
@@ -146,11 +180,44 @@ export function StockPage() {
             },
           },
           { id: "warehouse", header: "Warehouse", from: "md", cell: (r) => r.warehouse_name },
-          { id: "on_hand", header: "On hand", align: "right", from: "sm", cell: (r) => <span className={dec(r.on_hand).lt(0) ? "text-bad-ink" : ""}>{qty(r.on_hand)}</span> },
-          { id: "reserved", header: "Reserved", align: "right", from: "lg", cell: (r) => !isZero(r.reserved) && qty(r.reserved) },
-          { id: "available", header: "Available", align: "right", cell: (r) => <span className="font-[600]">{qty(r.available)}</span> },
-          { id: "reorder", header: "Reorder at", align: "right", from: "lg", cell: (r) => !isZero(r.reorder_level) && qty(r.reorder_level) },
-          ...(can("purchases.read") ? [{ id: "value", header: "Value", align: "right" as const, from: "md" as const, cell: (r: { stock_value: string }) => inr(r.stock_value) }] : []),
+          {
+            id: "on_hand",
+            header: "On hand",
+            align: "right",
+            from: "sm",
+            cell: (r) => <span className={dec(r.on_hand).lt(0) ? "text-bad-ink" : ""}>{qty(r.on_hand)}</span>,
+          },
+          {
+            id: "reserved",
+            header: "Reserved",
+            align: "right",
+            from: "lg",
+            cell: (r) => !isZero(r.reserved) && qty(r.reserved),
+          },
+          {
+            id: "available",
+            header: "Available",
+            align: "right",
+            cell: (r) => <span className="font-[600]">{qty(r.available)}</span>,
+          },
+          {
+            id: "reorder",
+            header: "Reorder at",
+            align: "right",
+            from: "lg",
+            cell: (r) => !isZero(r.reorder_level) && qty(r.reorder_level),
+          },
+          ...(can("purchases.read")
+            ? [
+                {
+                  id: "value",
+                  header: "Value",
+                  align: "right" as const,
+                  from: "md" as const,
+                  cell: (r: { stock_value: string }) => inr(r.stock_value),
+                },
+              ]
+            : []),
         ]}
       />
     </AppPage>
@@ -167,7 +234,13 @@ export function MovementsPage() {
       <Filters list={list}>
         <VariantFilter list={list} />
         {(warehouses.data?.length ?? 0) > 1 && (
-          <FilterSelect list={list} name="warehouse_id" label="Warehouse" all="All warehouses" options={idOptions(warehouses.data)} />
+          <FilterSelect
+            list={list}
+            name="warehouse_id"
+            label="Warehouse"
+            all="All warehouses"
+            options={idOptions(warehouses.data)}
+          />
         )}
         <FilterSelect list={list} name="kind" label="Kind" all="All movements" options={options(MOVEMENTS)} />
       </Filters>
@@ -177,10 +250,24 @@ export function MovementsPage() {
         list={list}
         fetch={(signal) => api.stock.movements(list.query, signal)}
         rowKey={(m) => m.id}
-        empty={<EmptyState title="No movements yet">Every receipt, sale, transfer and adjustment is listed here.</EmptyState>}
+        empty={
+          <EmptyState title="No movements yet">Every receipt, sale, transfer and adjustment is listed here.</EmptyState>
+        }
         columns={[
-          { id: "when", header: "When", from: "sm", className: "whitespace-nowrap", cell: (m) => formatDateTime(m.created_at, tz) },
-          { id: "item", header: "Product", cell: (m) => <Two top={m.name} sub={[m.sku, m.batch_no && `batch ${m.batch_no}`].filter(Boolean).join(", ")} /> },
+          {
+            id: "when",
+            header: "When",
+            from: "sm",
+            className: "whitespace-nowrap",
+            cell: (m) => formatDateTime(m.created_at, tz),
+          },
+          {
+            id: "item",
+            header: "Product",
+            cell: (m) => (
+              <Two top={m.name} sub={[m.sku, m.batch_no && `batch ${m.batch_no}`].filter(Boolean).join(", ")} />
+            ),
+          },
           { id: "kind", header: "Movement", cell: (m) => <Two top={MOVEMENTS[m.kind]} sub={m.reason} /> },
           { id: "warehouse", header: "Warehouse", from: "md", cell: (m) => m.warehouse_name },
           { id: "by", header: "By", from: "lg", cell: (m) => m.created_by_name },
@@ -188,7 +275,12 @@ export function MovementsPage() {
             id: "qty",
             header: "Quantity",
             align: "right",
-            cell: (m) => <span className={dec(m.quantity).gt(0) ? "font-[600] text-ok-ink" : "font-[600]"}>{dec(m.quantity).gt(0) ? "+" : ""}{qty(m.quantity)}</span>,
+            cell: (m) => (
+              <span className={dec(m.quantity).gt(0) ? "font-[600] text-ok-ink" : "font-[600]"}>
+                {dec(m.quantity).gt(0) ? "+" : ""}
+                {qty(m.quantity)}
+              </span>
+            ),
           },
         ]}
       />
@@ -220,9 +312,18 @@ export function WarehousesPage() {
         onRetry={() => void warehouses.refetch()}
         rowKey={(w) => w.id}
         columns={[
-          { id: "name", header: "Warehouse", cell: (w) => <Two top={<TextLink to={`/stock?warehouse_id=${w.id}`}>{w.name}</TextLink>} sub={w.code} /> },
+          {
+            id: "name",
+            header: "Warehouse",
+            cell: (w) => <Two top={<TextLink to={`/stock?warehouse_id=${w.id}`}>{w.name}</TextLink>} sub={w.code} />,
+          },
           { id: "state", header: "State", cell: (w) => stateLabel(w.state_code) },
-          { id: "address", header: "Address", from: "md", cell: (w) => <span className="whitespace-pre-line">{w.address}</span> },
+          {
+            id: "address",
+            header: "Address",
+            from: "md",
+            cell: (w) => <span className="whitespace-pre-line">{w.address}</span>,
+          },
           {
             id: "status",
             header: "Status",
@@ -237,12 +338,21 @@ export function WarehousesPage() {
             id: "edit",
             header: <span className="sr-only">Actions</span>,
             align: "right",
-            cell: (w) => can("inventory.write") && <IconButton label={`Edit ${w.name}`} icon={Pencil} className="-my-1.5" onClick={() => setEditing(w)} />,
+            cell: (w) =>
+              can("inventory.write") && (
+                <IconButton label={`Edit ${w.name}`} icon={Pencil} className="-my-1.5" onClick={() => setEditing(w)} />
+              ),
           },
         ]}
       />
-      <Dialog open={editing !== null} onOpenChange={(o) => !o && setEditing(null)} title={editing === "new" ? "New warehouse" : "Edit warehouse"}>
-        {editing && <WarehouseForm warehouse={editing === "new" ? undefined : editing} onDone={() => setEditing(null)} />}
+      <Dialog
+        open={editing !== null}
+        onOpenChange={(o) => !o && setEditing(null)}
+        title={editing === "new" ? "New warehouse" : "Edit warehouse"}
+      >
+        {editing && (
+          <WarehouseForm warehouse={editing === "new" ? undefined : editing} onDone={() => setEditing(null)} />
+        )}
       </Dialog>
     </AppPage>
   );
@@ -279,7 +389,11 @@ function WarehouseForm({ warehouse, onDone }: { warehouse?: Warehouse; onDone: (
       <CheckField
         name="is_default"
         label="Default warehouse"
-        hint={warehouse?.is_default ? "To change it, make another warehouse the default." : "Used when an order does not name one."}
+        hint={
+          warehouse?.is_default
+            ? "To change it, make another warehouse the default."
+            : "Used when an order does not name one."
+        }
         disabled={warehouse?.is_default}
       />
       <CheckField name="is_active" label="Active" disabled={warehouse?.is_default} />

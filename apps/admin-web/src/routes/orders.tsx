@@ -32,7 +32,11 @@ import * as s from "../lib/schema";
 import { useCan, useMe, useTimezone } from "../lib/session-store";
 
 /** Customer filter that shows a name although the URL only holds the id. */
-export function CustomerFilter({ list }: { list: { filters: Record<"customer_id", string>; setFilter: (k: "customer_id", v: string) => void } }) {
+export function CustomerFilter({
+  list,
+}: {
+  list: { filters: Record<"customer_id", string>; setFilter: (k: "customer_id", v: string) => void };
+}) {
   const id = list.filters.customer_id;
   const can = useCan();
   const customer = useQuery({
@@ -89,12 +93,22 @@ export function OrdersPage() {
           {
             id: "no",
             header: "Order",
-            cell: (o) => <Two top={<TextLink to={`/orders/${o.id}`}>{o.order_no}</TextLink>} sub={formatDateTime(o.ordered_at, tz)} />,
+            cell: (o) => (
+              <Two
+                top={<TextLink to={`/orders/${o.id}`}>{o.order_no}</TextLink>}
+                sub={formatDateTime(o.ordered_at, tz)}
+              />
+            ),
           },
           { id: "customer", header: "Customer", cell: (o) => o.customer_name },
           { id: "channel", header: "Channel", from: "md", cell: (o) => CHANNELS[o.channel] },
           { id: "by", header: "Taken by", from: "lg", cell: (o) => o.created_by_name },
-          { id: "status", header: "Status", from: "sm", cell: (o) => <Status value={o.status} labels={ORDER_STATUS} /> },
+          {
+            id: "status",
+            header: "Status",
+            from: "sm",
+            cell: (o) => <Status value={o.status} labels={ORDER_STATUS} />,
+          },
           { id: "total", header: "Total", align: "right", cell: (o) => inr(o.grand_total) },
         ]}
       />
@@ -142,13 +156,7 @@ function Progress({ order }: { order: Order }) {
     );
   }
   const at = STEPS.indexOf(order.status);
-  const when = [
-    order.ordered_at,
-    order.approved_at,
-    null,
-    order.shipment?.dispatched_at,
-    order.shipment?.delivered_at,
-  ];
+  const when = [order.ordered_at, order.approved_at, null, order.shipment?.dispatched_at, order.shipment?.delivered_at];
   const text = ["Placed", "Approved", "Invoiced", "Dispatched", "Delivered"];
   return (
     <ol aria-label="Progress" className="mb-6 grid grid-cols-5 gap-1">
@@ -180,7 +188,8 @@ export function OrderPage() {
   const order = useQuery({ queryKey: ["order", id], queryFn: ({ signal }) => api.orders.get(id, signal) });
   const [dialog, setDialog] = useState<Action | null>(null);
   const o = order.data;
-  if (!o) return order.error ? <ErrorState error={order.error} onRetry={() => void order.refetch()} /> : <PageSkeleton />;
+  if (!o)
+    return order.error ? <ErrorState error={order.error} onRetry={() => void order.refetch()} /> : <PageSkeleton />;
 
   const actions = orderActions(o, can, me.user.full_name);
   const main = actions.find((a) => a !== "cancel");
@@ -196,7 +205,11 @@ export function OrderPage() {
       meta={
         <>
           <Status value={o.status} labels={ORDER_STATUS} />
-          {can("customers.read") ? <TextLink to={`/customers/${o.customer_id}`}>{o.customer_name}</TextLink> : <span>{o.customer_name}</span>}
+          {can("customers.read") ? (
+            <TextLink to={`/customers/${o.customer_id}`}>{o.customer_name}</TextLink>
+          ) : (
+            <span>{o.customer_name}</span>
+          )}
           <span>{CHANNELS[o.channel]}</span>
         </>
       }
@@ -228,7 +241,13 @@ export function OrderPage() {
           rows={o.items}
           rowKey={(i) => i.id}
           columns={[
-            { id: "item", header: "Item", cell: (i) => <Two top={i.description} sub={[i.sku, i.hsn_code && `HSN ${i.hsn_code}`].filter(Boolean).join(", ")} /> },
+            {
+              id: "item",
+              header: "Item",
+              cell: (i) => (
+                <Two top={i.description} sub={[i.sku, i.hsn_code && `HSN ${i.hsn_code}`].filter(Boolean).join(", ")} />
+              ),
+            },
             { id: "qty", header: "Quantity", align: "right", cell: (i) => qty(i.quantity) },
             {
               id: "price",
@@ -237,7 +256,13 @@ export function OrderPage() {
               from: "sm",
               cell: (i) => <Two top={inr(i.unit_price)} sub={i.price_includes_tax ? "with GST" : "plus GST"} />,
             },
-            { id: "disc", header: "Discount", align: "right", from: "md", cell: (i) => !isZero(i.discount_percent) && percent(i.discount_percent) },
+            {
+              id: "disc",
+              header: "Discount",
+              align: "right",
+              from: "md",
+              cell: (i) => !isZero(i.discount_percent) && percent(i.discount_percent),
+            },
             { id: "taxable", header: "Taxable", align: "right", from: "lg", cell: (i) => inr(i.taxable) },
             { id: "gst", header: "GST", align: "right", from: "md", cell: (i) => percent(i.gst_rate) },
             { id: "total", header: "Total", align: "right", cell: (i) => inr(i.line_total) },
@@ -265,10 +290,20 @@ export function OrderPage() {
         </div>
       </div>
 
-      <Dialog open={dialog === "approve"} onOpenChange={openChange} title={`Approve ${o.order_no}`} description={`${o.customer_name}, ${inr(o.totals.grand_total)}`}>
+      <Dialog
+        open={dialog === "approve"}
+        onOpenChange={openChange}
+        title={`Approve ${o.order_no}`}
+        description={`${o.customer_name}, ${inr(o.totals.grand_total)}`}
+      >
         <ApproveForm order={o} onDone={close} />
       </Dialog>
-      <Dialog open={dialog === "cancel"} onOpenChange={openChange} title={`Cancel ${o.order_no}?`} description="This cannot be undone. Reserved stock becomes available again.">
+      <Dialog
+        open={dialog === "cancel"}
+        onOpenChange={openChange}
+        title={`Cancel ${o.order_no}?`}
+        description="This cannot be undone. Reserved stock becomes available again."
+      >
         <CancelForm order={o} onDone={close} />
       </Dialog>
       <Dialog open={dialog === "dispatch"} onOpenChange={openChange} title={`Dispatch ${o.order_no}`}>
@@ -340,7 +375,11 @@ function ApproveForm({ order, onDone }: { order: Order; onDone: () => void }) {
         </Notice>
       )}
       {can("orders.override_credit") && (
-        <CheckField name="override_credit" label="Approve even if it goes over the credit limit" hint="Recorded in the audit log." />
+        <CheckField
+          name="override_credit"
+          label="Approve even if it goes over the credit limit"
+          hint="Recorded in the audit log."
+        />
       )}
       <DialogActions>
         <SubmitButton state={state}>Approve order</SubmitButton>

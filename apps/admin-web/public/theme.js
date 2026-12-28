@@ -3,7 +3,9 @@
   var t = null;
   try {
     t = localStorage.getItem("bos-theme");
-  } catch (e) {}
+  } catch {
+    // Storage is off: follow the system.
+  }
   if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   document.documentElement.dataset.theme = t;
 })();

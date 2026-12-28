@@ -16,7 +16,7 @@ export const session = {
     state = next;
     listeners.forEach((l) => l());
   },
-  subscribe(listener: () => void) {
+  subscribe: (listener: () => void) => {
     listeners.add(listener);
     return () => void listeners.delete(listener);
   },

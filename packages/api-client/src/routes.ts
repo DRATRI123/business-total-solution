@@ -22,8 +22,7 @@ export function createApi(http: HttpClient) {
   const post = <R>(path: string, body: unknown = {}, idempotencyKey?: string) =>
     http.api<R>("POST", path, { body, idempotencyKey });
   const put = <R>(path: string, body: unknown) => http.api<R>("PUT", path, { body });
-  const mGet = <R>(path: string, query?: object, signal?: Signal) =>
-    http.marketing<R>("GET", path, { query, signal });
+  const mGet = <R>(path: string, query?: object, signal?: Signal) => http.marketing<R>("GET", path, { query, signal });
   const mSend = <R>(method: "POST" | "PUT" | "DELETE", path: string, body?: unknown, idempotencyKey?: string) =>
     http.marketing<R>(method, path, { body, idempotencyKey });
 
@@ -92,10 +91,8 @@ export function createApi(http: HttpClient) {
     },
 
     customers: {
-      list: (
-        query: ListParams & { customer_type?: string; status?: string; territory_id?: string },
-        signal?: Signal,
-      ) => get<T.Page<T.Customer>>("/customers", query, signal),
+      list: (query: ListParams & { customer_type?: string; status?: string; territory_id?: string }, signal?: Signal) =>
+        get<T.Page<T.Customer>>("/customers", query, signal),
       get: (id: string, signal?: Signal) => get<T.Customer>(`/customers/${id}`, undefined, signal),
       create: (body: T.CustomerInput) => post<T.Customer>("/customers", body),
       update: (id: string, body: T.CustomerInput) => put<T.Customer>(`/customers/${id}`, body),
@@ -122,10 +119,8 @@ export function createApi(http: HttpClient) {
         query: ListParams & { warehouse_id?: string; variant_id?: string; low?: boolean; expiring_days?: number },
         signal?: Signal,
       ) => get<T.Page<T.StockRow>>("/stock", query, signal),
-      movements: (
-        query: ListParams & { variant_id?: string; warehouse_id?: string; kind?: string },
-        signal?: Signal,
-      ) => get<T.Page<T.StockMovement>>("/stock/movements", query, signal),
+      movements: (query: ListParams & { variant_id?: string; warehouse_id?: string; kind?: string }, signal?: Signal) =>
+        get<T.Page<T.StockMovement>>("/stock/movements", query, signal),
       adjust: (body: T.AdjustmentRequest, key: string) => post<T.Created>("/stock/adjustments", body, key),
       transfer: (body: T.TransferRequest, key: string) => post<T.Created>("/stock/transfers", body, key),
     },
@@ -142,8 +137,7 @@ export function createApi(http: HttpClient) {
     },
 
     orders: {
-      quote: (body: T.OrderInput, signal?: Signal) =>
-        http.api<T.Quote>("POST", "/orders/quote", { body, signal }),
+      quote: (body: T.OrderInput, signal?: Signal) => http.api<T.Quote>("POST", "/orders/quote", { body, signal }),
       list: (
         query: ListParams & DateRange & { status?: string; channel?: string; customer_id?: string },
         signal?: Signal,
@@ -174,8 +168,7 @@ export function createApi(http: HttpClient) {
       create: (body: T.PaymentInput & { id: string }) => post<T.Payment>("/payments", body, body.id),
     },
     reports: {
-      dashboard: (query: DateRange, signal?: Signal) =>
-        get<T.DashboardSummary>("/reports/dashboard", query, signal),
+      dashboard: (query: DateRange, signal?: Signal) => get<T.DashboardSummary>("/reports/dashboard", query, signal),
       gstSummary: (query: DateRange, signal?: Signal) => get<T.GstSummary>("/reports/gst-summary", query, signal),
       receivablesAging: (signal?: Signal) =>
         get<T.ReceivableAgingRow[]>("/reports/receivables-aging", undefined, signal),

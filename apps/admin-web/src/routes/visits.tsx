@@ -37,7 +37,13 @@ export function VisitsPage() {
     >
       <Filters list={list}>
         {users.data && (
-          <FilterSelect list={list} name="user_id" label="Person" all="Everyone" options={users.data.items.map((u) => [u.id, u.full_name] as const)} />
+          <FilterSelect
+            list={list}
+            name="user_id"
+            label="Person"
+            all="Everyone"
+            options={users.data.items.map((u) => [u.id, u.full_name] as const)}
+          />
         )}
         <CustomerFilter list={list} />
         <DateFilter list={list} />
@@ -48,15 +54,34 @@ export function VisitsPage() {
         list={list}
         fetch={(signal) => api.visits.list(list.query, signal)}
         rowKey={(v) => v.id}
-        empty={<EmptyState title="No visits yet">Visits logged here or in the field app are listed by date.</EmptyState>}
+        empty={
+          <EmptyState title="No visits yet">Visits logged here or in the field app are listed by date.</EmptyState>
+        }
         columns={[
           { id: "when", header: "When", className: "whitespace-nowrap", cell: (v) => formatDateTime(v.visited_at, tz) },
-          { id: "customer", header: "Customer", cell: (v) => (can("customers.read") ? <TextLink to={`/customers/${v.customer_id}`}>{v.customer_name}</TextLink> : v.customer_name) },
-          ...(everyone ? [{ id: "by", header: "By", from: "md" as const, cell: (v: { user_name: string }) => v.user_name }] : []),
+          {
+            id: "customer",
+            header: "Customer",
+            cell: (v) =>
+              can("customers.read") ? (
+                <TextLink to={`/customers/${v.customer_id}`}>{v.customer_name}</TextLink>
+              ) : (
+                v.customer_name
+              ),
+          },
+          ...(everyone
+            ? [{ id: "by", header: "By", from: "md" as const, cell: (v: { user_name: string }) => v.user_name }]
+            : []),
           { id: "purpose", header: "Purpose", from: "sm", cell: (v) => <Two top={v.purpose} sub={v.outcome} /> },
           { id: "notes", header: "Notes", from: "lg", className: "max-w-sm", cell: (v) => v.notes },
           { id: "next", header: "Next visit", from: "md", cell: (v) => formatDate(v.next_visit_date) },
-          { id: "order", header: "Order", from: "lg", cell: (v) => v.order_id && can("orders.read") && <TextLink to={`/orders/${v.order_id}`}>Open order</TextLink> },
+          {
+            id: "order",
+            header: "Order",
+            from: "lg",
+            cell: (v) =>
+              v.order_id && can("orders.read") && <TextLink to={`/orders/${v.order_id}`}>Open order</TextLink>,
+          },
         ]}
       />
       <Dialog open={logging} onOpenChange={setLogging} title="Log a visit">

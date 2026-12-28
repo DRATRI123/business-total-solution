@@ -30,7 +30,16 @@ export function PaymentsPage() {
       }
     >
       <Filters list={list} search="Search number, party or reference">
-        <FilterSelect list={list} name="direction" label="Direction" all="Received and paid" options={[["in", "Received"], ["out", "Paid out"]]} />
+        <FilterSelect
+          list={list}
+          name="direction"
+          label="Direction"
+          all="Received and paid"
+          options={[
+            ["in", "Received"],
+            ["out", "Paid out"],
+          ]}
+        />
         <FilterSelect list={list} name="method" label="Method" all="All methods" options={options(METHODS)} />
       </Filters>
       <PagedTable
@@ -39,7 +48,11 @@ export function PaymentsPage() {
         list={list}
         fetch={(signal) => api.payments.list(list.query, signal)}
         rowKey={(p) => p.id}
-        empty={<EmptyState title="No payments yet">Receipts from customers and payments to suppliers appear here.</EmptyState>}
+        empty={
+          <EmptyState title="No payments yet">
+            Receipts from customers and payments to suppliers appear here.
+          </EmptyState>
+        }
         columns={[
           { id: "no", header: "Number", cell: (p) => <Two top={p.payment_no} sub={formatDateTime(p.paid_at, tz)} /> },
           {
@@ -47,12 +60,19 @@ export function PaymentsPage() {
             header: "Party",
             cell: (p) =>
               can(p.direction === "in" ? "customers.read" : "suppliers.read") ? (
-                <TextLink to={`/${p.direction === "in" ? "customers" : "suppliers"}/${p.party_id}`}>{p.party_name}</TextLink>
+                <TextLink to={`/${p.direction === "in" ? "customers" : "suppliers"}/${p.party_id}`}>
+                  {p.party_name}
+                </TextLink>
               ) : (
                 p.party_name
               ),
           },
-          { id: "method", header: "Method", from: "sm", cell: (p) => <Two top={METHODS[p.method]} sub={p.reference} /> },
+          {
+            id: "method",
+            header: "Method",
+            from: "sm",
+            cell: (p) => <Two top={METHODS[p.method]} sub={p.reference} />,
+          },
           { id: "by", header: "Recorded by", from: "lg", cell: (p) => <Two top={p.created_by_name} sub={p.notes} /> },
           {
             id: "account",

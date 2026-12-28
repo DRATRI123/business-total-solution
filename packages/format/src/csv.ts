@@ -12,7 +12,7 @@ export interface CsvColumn<T> {
 function cell(value: string | number | null | undefined, numeric: boolean) {
   let text = value === null || value === undefined ? "" : String(value);
   const isNumber = numeric && /^-?\d+(\.\d+)?$/.test(text);
-  if (!isNumber && /^[\s\u0000-\u001f]*[=+\-@\uFF0B\uFF0D\uFF1D\uFF20]|^[\t\r\n]/.test(text)) text = `'${text}`;
+  if (!isNumber && /^[\s\p{Cc}]*[=+\-@\uFF0B\uFF0D\uFF1D\uFF20]|^[\t\r\n]/u.test(text)) text = `'${text}`;
   return /[",\r\n;]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 

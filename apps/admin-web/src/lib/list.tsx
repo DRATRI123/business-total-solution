@@ -20,7 +20,11 @@ import { PER_PAGE, useDocumentTitle, type ListState } from "./hooks";
 import { tone } from "./labels";
 import { useTimezone } from "./session-store";
 
-export function AppPage({ title, children, ...header }: { title: string } & Omit<Parameters<typeof PageHeader>[0], "title"> & { children: ReactNode }) {
+export function AppPage({
+  title,
+  children,
+  ...header
+}: { title: string } & Omit<Parameters<typeof PageHeader>[0], "title"> & { children: ReactNode }) {
   useDocumentTitle(title);
   return (
     <>
@@ -31,7 +35,13 @@ export function AppPage({ title, children, ...header }: { title: string } & Omit
 }
 
 /** Links between the pages of one section; only those the user may open. */
-export function SectionNav({ label, items }: { label: string; items: readonly (readonly [to: string, text: string, show: boolean])[] }) {
+export function SectionNav({
+  label,
+  items,
+}: {
+  label: string;
+  items: readonly (readonly [to: string, text: string, show: boolean])[];
+}) {
   const visible = items.filter(([, , show]) => show);
   if (visible.length < 2) return null;
   return (
@@ -55,7 +65,15 @@ export function SectionNav({ label, items }: { label: string; items: readonly (r
   );
 }
 
-export function Filters({ list, search, children }: { list: Pick<ListState, "text" | "setText" | "filtered" | "clear">; search?: string; children?: ReactNode }) {
+export function Filters({
+  list,
+  search,
+  children,
+}: {
+  list: Pick<ListState, "text" | "setText" | "filtered" | "clear">;
+  search?: string;
+  children?: ReactNode;
+}) {
   return (
     <div className="mb-3 flex flex-wrap items-end gap-2 print:hidden">
       {search && (
@@ -106,7 +124,11 @@ export function FilterSelect<K extends string>({
 }
 
 /** From and to dates as list filters; either may be open. */
-export function DateFilter({ list }: { list: { filters: Record<"from" | "to", string>; setFilter: (k: "from" | "to", v: string) => void } }) {
+export function DateFilter({
+  list,
+}: {
+  list: { filters: Record<"from" | "to", string>; setFilter: (k: "from" | "to", v: string) => void };
+}) {
   return (
     <span className="flex flex-1 items-center gap-1.5 sm:flex-none">
       {(["from", "to"] as const).map((k) => (
@@ -182,7 +204,10 @@ export const Status = <K extends string>({ value, labels }: { value: K; labels: 
 export const TextLink = ({ to, children, className }: { to: string; children: ReactNode; className?: string }) => (
   <Link
     to={to}
-    className={cn("font-[560] text-brand-ink underline decoration-transparent underline-offset-3 hover:decoration-current", className)}
+    className={cn(
+      "font-[560] text-brand-ink underline decoration-transparent underline-offset-3 hover:decoration-current",
+      className,
+    )}
   >
     {children}
   </Link>
@@ -228,10 +253,20 @@ export function RangePicker({ state }: { state: ReturnType<typeof useRange> }) {
       {choice === "custom" ? (
         <>
           <Field label="From" hideLabel error={state.valid ? undefined : "Choose from before to"}>
-            <Input type="date" value={custom.from} max={custom.to} onChange={(e) => setCustom({ ...custom, from: e.target.value })} />
+            <Input
+              type="date"
+              value={custom.from}
+              max={custom.to}
+              onChange={(e) => setCustom({ ...custom, from: e.target.value })}
+            />
           </Field>
           <Field label="To" hideLabel>
-            <Input type="date" value={custom.to} min={custom.from} onChange={(e) => setCustom({ ...custom, to: e.target.value })} />
+            <Input
+              type="date"
+              value={custom.to}
+              min={custom.from}
+              onChange={(e) => setCustom({ ...custom, to: e.target.value })}
+            />
           </Field>
         </>
       ) : (

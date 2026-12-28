@@ -86,7 +86,10 @@ export function DataTable<T>(props: DataTableProps<T>) {
                     <th
                       key={c.id}
                       scope="col"
-                      className={cn("head-type px-3 py-2.5 whitespace-nowrap first:pl-4 last:pr-4 sm:first:pl-5 sm:last:pr-5", cellClass(c))}
+                      className={cn(
+                        "head-type px-3 py-2.5 whitespace-nowrap first:pl-4 last:pr-4 sm:first:pl-5 sm:last:pr-5",
+                        cellClass(c),
+                      )}
                     >
                       {c.header}
                     </th>
@@ -113,19 +116,25 @@ export function DataTable<T>(props: DataTableProps<T>) {
                     onClick={
                       onOpen &&
                       ((e) => {
-                        const inner = (e.target as Element).closest("a,button,input,select,label");
-                        if (!inner && !window.getSelection()?.toString()) onOpen(row);
+                        const target = e.target as Element;
+                        // Clicks in a menu or dialog bubble here through React although they are elsewhere on the page.
+                        const own = e.currentTarget.contains(target) && !target.closest("a,button,input,select,label");
+                        if (own && !window.getSelection()?.toString()) onOpen(row);
                       })
                     }
                     className={cn(
                       "border-b border-line last:border-0",
-                      onOpen && "cursor-pointer hover:bg-canvas focus-visible:bg-brand-soft focus-visible:-outline-offset-2",
+                      onOpen &&
+                        "cursor-pointer hover:bg-canvas focus-visible:bg-brand-soft focus-visible:-outline-offset-2",
                     )}
                   >
                     {columns.map((c) => (
                       <td
                         key={c.id}
-                        className={cn("px-3 py-2.5 align-top first:pl-4 last:pr-4 sm:first:pl-5 sm:last:pr-5", cellClass(c))}
+                        className={cn(
+                          "px-3 py-2.5 align-top first:pl-4 last:pr-4 sm:first:pl-5 sm:last:pr-5",
+                          cellClass(c),
+                        )}
                       >
                         {c.cell(row, i)}
                       </td>
@@ -137,7 +146,10 @@ export function DataTable<T>(props: DataTableProps<T>) {
                 <tfoot>
                   <tr className="border-t border-line-strong font-[620]">
                     {columns.map((c) => (
-                      <td key={c.id} className={cn("px-3 py-2.5 first:pl-4 last:pr-4 sm:first:pl-5 sm:last:pr-5", cellClass(c))}>
+                      <td
+                        key={c.id}
+                        className={cn("px-3 py-2.5 first:pl-4 last:pr-4 sm:first:pl-5 sm:last:pr-5", cellClass(c))}
+                      >
                         {c.footer}
                       </td>
                     ))}
@@ -151,7 +163,8 @@ export function DataTable<T>(props: DataTableProps<T>) {
               </span>
             )}
           </div>
-          {rows?.length === 0 && (props.empty ?? <p className="px-5 py-10 text-center text-ink-2">Nothing here yet.</p>)}
+          {rows?.length === 0 &&
+            (props.empty ?? <p className="px-5 py-10 text-center text-ink-2">Nothing here yet.</p>)}
           {page && page.total > 0 && <Pagination {...page} />}
         </>
       )}
@@ -168,11 +181,23 @@ export function Pagination({ page, perPage, total, onPageChange }: TablePage) {
       className="flex items-center justify-between gap-3 border-t border-line px-4 py-1.5 text-sm text-ink-2 sm:px-5"
     >
       <p className="num" aria-live="polite">
-        {first > total ? `Page ${page} is past the end of ${total}` : `${first} to ${Math.min(page * perPage, total)} of ${total}`}
+        {first > total
+          ? `Page ${page} is past the end of ${total}`
+          : `${first} to ${Math.min(page * perPage, total)} of ${total}`}
       </p>
       <div className="flex items-center gap-1">
-        <IconButton label="Previous page" icon={ChevronLeft} disabled={page <= 1} onClick={() => onPageChange(Math.min(page - 1, pages))} />
-        <IconButton label="Next page" icon={ChevronRight} disabled={page >= pages} onClick={() => onPageChange(page + 1)} />
+        <IconButton
+          label="Previous page"
+          icon={ChevronLeft}
+          disabled={page <= 1}
+          onClick={() => onPageChange(Math.min(page - 1, pages))}
+        />
+        <IconButton
+          label="Next page"
+          icon={ChevronRight}
+          disabled={page >= pages}
+          onClick={() => onPageChange(page + 1)}
+        />
       </div>
     </nav>
   );

@@ -31,7 +31,14 @@ export function DayColumns({ points, label }: { points: DayPoint[]; label: strin
               minTickGap={28}
               tickFormatter={formatDayMonth}
             />
-            <YAxis tick={tick} tickLine={false} axisLine={false} width={62} tickCount={4} tickFormatter={(v) => inrCompact(v)} />
+            <YAxis
+              tick={tick}
+              tickLine={false}
+              axisLine={false}
+              width={62}
+              tickCount={4}
+              tickFormatter={(v: number) => inrCompact(v)}
+            />
             <Tooltip
               cursor={{ fill: "var(--sunken)", opacity: 0.6 }}
               isAnimationActive={false}
@@ -94,7 +101,8 @@ export function bucket(points: DayPoint[]): { data: Bucket[]; unit: "day" | "wee
   const groups: DayPoint[][] = [];
   points.forEach((p, i) => {
     const last = groups.at(-1);
-    const starts = unit === "day" || !last || (unit === "week" ? i % 7 === 0 : p.date.slice(0, 7) !== last[0]!.date.slice(0, 7));
+    const starts =
+      unit === "day" || !last || (unit === "week" ? i % 7 === 0 : p.date.slice(0, 7) !== last[0]!.date.slice(0, 7));
     if (starts) groups.push([p]);
     else last.push(p);
   });
@@ -142,13 +150,21 @@ export function SegmentedBar({ parts }: { parts: { label: string; value: string 
     <figure>
       <div aria-hidden className="flex h-3 gap-0.5 overflow-hidden rounded-sm">
         {visible.map((p) => (
-          <div key={p.label} style={{ flexGrow: px(p.value), background: `var(--ramp-${p.i + 1})` }} className="min-w-0.5" />
+          <div
+            key={p.label}
+            style={{ flexGrow: px(p.value), background: `var(--ramp-${p.i + 1})` }}
+            className="min-w-0.5"
+          />
         ))}
       </div>
       <figcaption className="mt-3 flex flex-wrap gap-x-7 gap-y-2">
         {parts.map((p, i) => (
           <span key={p.label} className="flex items-start gap-2">
-            <span aria-hidden className={cn("mt-1.5 size-2.5 rounded-xs")} style={{ background: `var(--ramp-${i + 1})` }} />
+            <span
+              aria-hidden
+              className={cn("mt-1.5 size-2.5 rounded-xs")}
+              style={{ background: `var(--ramp-${i + 1})` }}
+            />
             <span>
               <span className="block text-sm text-ink-2">{p.label}</span>
               <span className="num font-[600]">{inr(p.value)}</span>

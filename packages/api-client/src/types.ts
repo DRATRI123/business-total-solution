@@ -158,16 +158,7 @@ export interface CampaignInput {
 }
 /** `sent`, `delivered` and `opened` are cumulative. `simulated` messages were handled by the sandbox, never sent. */
 export type CampaignStats = Record<
-  | "total"
-  | "queued"
-  | "sent"
-  | "delivered"
-  | "opened"
-  | "clicked"
-  | "bounced"
-  | "failed"
-  | "suppressed"
-  | "simulated",
+  "total" | "queued" | "sent" | "delivered" | "opened" | "clicked" | "bounced" | "failed" | "suppressed" | "simulated",
   number
 >;
 export interface Campaign extends CampaignInput {
@@ -187,15 +178,7 @@ export interface Campaign extends CampaignInput {
   sandbox: boolean;
 }
 export type MessageStatus =
-  | "queued"
-  | "sending"
-  | "sent"
-  | "delivered"
-  | "opened"
-  | "clicked"
-  | "bounced"
-  | "failed"
-  | "suppressed";
+  "queued" | "sending" | "sent" | "delivered" | "opened" | "clicked" | "bounced" | "failed" | "suppressed";
 export interface CampaignMessage {
   id: string;
   campaign_id: string;

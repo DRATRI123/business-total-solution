@@ -52,7 +52,10 @@ export function ProductsNav() {
 }
 
 const priceRange = (p: Product) => {
-  const prices = p.variants.filter((v) => v.is_active).map((v) => dec(v.sale_price)).sort((a, b) => a.cmp(b));
+  const prices = p.variants
+    .filter((v) => v.is_active)
+    .map((v) => dec(v.sale_price))
+    .sort((a, b) => a.cmp(b));
   const [low, high] = [prices[0], prices.at(-1)];
   if (!low || !high) return "";
   return low.eq(high) ? inr(low) : `${inr(low)} to ${inr(high)}`;
@@ -74,8 +77,23 @@ export function ProductsPage() {
     <AppPage title="Products" actions={newButton}>
       <ProductsNav />
       <Filters list={list} search="Search name, brand or SKU">
-        <FilterSelect list={list} name="category_id" label="Category" all="All categories" options={treeOptions(categories.data)} />
-        <FilterSelect list={list} name="active" label="Status" all="Active and inactive" options={[["true", "Active"], ["false", "Inactive"]]} />
+        <FilterSelect
+          list={list}
+          name="category_id"
+          label="Category"
+          all="All categories"
+          options={treeOptions(categories.data)}
+        />
+        <FilterSelect
+          list={list}
+          name="active"
+          label="Status"
+          all="Active and inactive"
+          options={[
+            ["true", "Active"],
+            ["false", "Inactive"],
+          ]}
+        />
       </Filters>
       <PagedTable
         name="products"
@@ -124,7 +142,9 @@ export function ProductsPage() {
             align: "right",
             from: "sm",
             cell: (p) => {
-              const low = p.variants.some((v) => v.is_active && dec(v.reorder_level).gt(0) && dec(v.available).lte(dec(v.reorder_level)));
+              const low = p.variants.some(
+                (v) => v.is_active && dec(v.reorder_level).gt(0) && dec(v.available).lte(dec(v.reorder_level)),
+              );
               return (
                 <Two
                   top={`${qty(sum(p.variants.map((v) => v.available)))} ${p.unit}`}
@@ -174,7 +194,11 @@ const productSchema = z
       const tax = dec(p.gst_rate).div(100).plus(1);
       const gross = v.sale_price_includes_tax ? dec(v.sale_price) : dec(v.sale_price).times(tax);
       if (v.mrp && gross.round(2).gt(dec(v.mrp)))
-        ctx.addIssue({ code: "custom", path: ["variants", i, "sale_price"], message: `With GST this is ${inr(gross)}, above the MRP` });
+        ctx.addIssue({
+          code: "custom",
+          path: ["variants", i, "sale_price"],
+          message: `With GST this is ${inr(gross)}, above the MRP`,
+        });
     });
   });
 
@@ -226,10 +250,21 @@ function ProductForm({ product, onSaved }: { product?: Product; onSaved: (p: Pro
           <FormGrid>
             <TextField name="name" label="Name" required autoFocus={!product} />
             <TextField name="brand" label="Brand" />
-            <SelectField name="category_id" label="Category" placeholder="No category" options={treeOptions(categories.data)} />
+            <SelectField
+              name="category_id"
+              label="Category"
+              placeholder="No category"
+              options={treeOptions(categories.data)}
+            />
             <TextField name="unit" label="Unit" required list="units" hint="Shown on orders and invoices." />
             <TextField name="hsn_code" label="HSN code" inputMode="numeric" hint="4, 6 or 8 digits." />
-            <DecimalField name="gst_rate" label="GST rate (%)" required list="gst-rates" className="[&_input]:text-left" />
+            <DecimalField
+              name="gst_rate"
+              label="GST rate (%)"
+              required
+              list="gst-rates"
+              className="[&_input]:text-left"
+            />
           </FormGrid>
           <datalist id="units">
             {["pcs", "strip", "box", "bottle", "jar", "tube", "pouch", "kg", "g", "l", "ml"].map((u) => (
@@ -245,7 +280,11 @@ function ProductForm({ product, onSaved }: { product?: Product; onSaved: (p: Pro
           <CheckField
             name="track_batches"
             label="Track batches and expiry"
-            hint={product ? "Cannot be changed once there are stock movements." : "Needed for medicines. Cannot be changed after the first stock movement."}
+            hint={
+              product
+                ? "Cannot be changed once there are stock movements."
+                : "Needed for medicines. Cannot be changed after the first stock movement."
+            }
           />
           <CheckField name="is_active" label="Active" hint="Inactive products cannot be ordered or sold." />
         </div>
@@ -264,14 +303,30 @@ function ProductForm({ product, onSaved }: { product?: Product; onSaved: (p: Pro
             <li key={field.key} className="py-5 first:pt-0 last:pb-0">
               <fieldset className="grid grid-cols-2 gap-4 sm:grid-cols-4">
                 <legend className="sr-only">Pack {i + 1}</legend>
-                <TextField name={`variants.${i}.name`} label="Pack or size" placeholder="60 capsules" required={!single} />
+                <TextField
+                  name={`variants.${i}.name`}
+                  label="Pack or size"
+                  placeholder="60 capsules"
+                  required={!single}
+                />
                 <TextField name={`variants.${i}.sku`} label="SKU" required />
                 <TextField name={`variants.${i}.barcode`} label="Barcode" className="col-span-2 sm:col-span-1" />
-                <DecimalField name={`variants.${i}.reorder_level`} label={`Reorder level (${unit || "units"})`} required className="col-span-2 sm:col-span-1" />
+                <DecimalField
+                  name={`variants.${i}.reorder_level`}
+                  label={`Reorder level (${unit || "units"})`}
+                  required
+                  className="col-span-2 sm:col-span-1"
+                />
                 <DecimalField name={`variants.${i}.mrp`} label="MRP" prefix="₹" hint="GST included." />
                 <DecimalField name={`variants.${i}.sale_price`} label="Sale price" prefix="₹" required />
                 {can("purchases.read") && (
-                  <DecimalField name={`variants.${i}.purchase_price`} label="Purchase price" prefix="₹" hint="Without GST." required />
+                  <DecimalField
+                    name={`variants.${i}.purchase_price`}
+                    label="Purchase price"
+                    prefix="₹"
+                    hint="Without GST."
+                    required
+                  />
                 )}
                 <div className="col-span-2 flex flex-col justify-center gap-2 sm:col-span-1">
                   <CheckField name={`variants.${i}.sale_price_includes_tax`} label="Sale price includes GST" />
@@ -279,7 +334,13 @@ function ProductForm({ product, onSaved }: { product?: Product; onSaved: (p: Pro
                 </div>
               </fieldset>
               {!field.id && !single && (
-                <Button variant="ghost" size="sm" icon={Trash2} className="mt-2 -ml-2" onClick={() => variants.remove(i)}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon={Trash2}
+                  className="mt-2 -ml-2"
+                  onClick={() => variants.remove(i)}
+                >
                   Remove this pack
                 </Button>
               )}
@@ -306,8 +367,13 @@ export function ProductCreatePage() {
 export function ProductPage() {
   const { id = "" } = useParams();
   // The form must start from the current version, not from a cached one.
-  const product = useQuery({ queryKey: ["product", id], queryFn: ({ signal }) => api.products.get(id, signal), staleTime: 0 });
-  if (product.error && !product.data) return <ErrorState error={product.error} onRetry={() => void product.refetch()} />;
+  const product = useQuery({
+    queryKey: ["product", id],
+    queryFn: ({ signal }) => api.products.get(id, signal),
+    staleTime: 0,
+  });
+  if (product.error && !product.data)
+    return <ErrorState error={product.error} onRetry={() => void product.refetch()} />;
   if (!product.data || !product.isFetchedAfterMount) return <PageSkeleton />;
   return <ProductDetail key={id} initial={product.data} latest={product.data} />;
 }
@@ -323,7 +389,9 @@ function ProductDetail({ initial, latest }: { initial: Product; latest: Product 
         <>
           {!latest.is_active && <Badge>Inactive</Badge>}
           {latest.brand && <span>{latest.brand}</span>}
-          {can("inventory.read") && <TextLink to={`/stock/movements?variant_id=${latest.variants[0]?.id ?? ""}`}>Stock movements</TextLink>}
+          {can("inventory.read") && (
+            <TextLink to={`/stock/movements?variant_id=${latest.variants[0]?.id ?? ""}`}>Stock movements</TextLink>
+          )}
         </>
       }
     >
@@ -344,7 +412,12 @@ function ProductDetail({ initial, latest }: { initial: Product; latest: Product 
             },
             { id: "on_hand", header: "On hand", align: "right", from: "sm", cell: (v) => qty(v.on_hand) },
             { id: "available", header: "Available", align: "right", cell: (v) => qty(v.available) },
-            { id: "status", header: "Status", from: "md", cell: (v) => <Badge tone={v.is_active ? "ok" : "neutral"}>{v.is_active ? "Active" : "Inactive"}</Badge> },
+            {
+              id: "status",
+              header: "Status",
+              from: "md",
+              cell: (v) => <Badge tone={v.is_active ? "ok" : "neutral"}>{v.is_active ? "Active" : "Inactive"}</Badge>,
+            },
           ]}
         />
         {can("products.write") ? (
@@ -395,18 +468,34 @@ export function CategoriesPage() {
         rowKey={(c) => c.id}
         empty={<EmptyState title="No categories yet">Group products to filter lists and target campaigns.</EmptyState>}
         columns={[
-          { id: "name", header: "Category", cell: (c) => <TextLink to={`/products?category_id=${c.id}`}>{names.get(c.id)}</TextLink> },
+          {
+            id: "name",
+            header: "Category",
+            cell: (c) => <TextLink to={`/products?category_id=${c.id}`}>{names.get(c.id)}</TextLink>,
+          },
           {
             id: "actions",
             header: <span className="sr-only">Actions</span>,
             align: "right",
-            cell: (c) => can("products.write") && <IconButton label={`Edit ${c.name}`} icon={Pencil} className="-my-1.5" onClick={() => setEditing(c)} />,
+            cell: (c) =>
+              can("products.write") && (
+                <IconButton label={`Edit ${c.name}`} icon={Pencil} className="-my-1.5" onClick={() => setEditing(c)} />
+              ),
           },
         ]}
       />
-      <Dialog open={editing !== null} onOpenChange={(o) => !o && setEditing(null)} title={editing === "new" ? "New category" : "Edit category"} size="sm">
+      <Dialog
+        open={editing !== null}
+        onOpenChange={(o) => !o && setEditing(null)}
+        title={editing === "new" ? "New category" : "Edit category"}
+        size="sm"
+      >
         {editing && (
-          <CategoryForm category={editing === "new" ? undefined : editing} all={categories.data ?? []} onDone={() => setEditing(null)} />
+          <CategoryForm
+            category={editing === "new" ? undefined : editing}
+            all={categories.data ?? []}
+            onDone={() => setEditing(null)}
+          />
         )}
       </Dialog>
     </AppPage>
@@ -423,14 +512,19 @@ function CategoryForm({ category, all, onDone }: { category?: Category; all: Cat
   });
   // A category cannot sit below itself.
   const below = new Set(category ? [category.id] : []);
-  for (let size = -1; size !== below.size; ) {
+  for (let size = -1; size !== below.size;) {
     size = below.size;
     for (const c of all) if (c.parent_id && below.has(c.parent_id)) below.add(c.id);
   }
   return (
     <ApiFormView state={state}>
       <TextField name="name" label="Name" required autoFocus />
-      <SelectField name="parent_id" label="Inside" placeholder="Top level" options={treeOptions(all).filter(([id]) => !below.has(id))} />
+      <SelectField
+        name="parent_id"
+        label="Inside"
+        placeholder="Top level"
+        options={treeOptions(all).filter(([id]) => !below.has(id))}
+      />
       <DialogActions>
         <SubmitButton state={state}>{category ? "Save category" : "Create category"}</SubmitButton>
       </DialogActions>

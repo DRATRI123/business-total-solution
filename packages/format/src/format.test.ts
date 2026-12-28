@@ -59,7 +59,10 @@ describe("amount in words", () => {
     ["100", "Rupees one hundred only"],
     ["1250.50", "Rupees one thousand two hundred fifty and fifty paise only"],
     ["100000", "Rupees one lakh only"],
-    ["12345678.09", "Rupees one crore twenty-three lakh forty-five thousand six hundred seventy-eight and nine paise only"],
+    [
+      "12345678.09",
+      "Rupees one crore twenty-three lakh forty-five thousand six hundred seventy-eight and nine paise only",
+    ],
     ["12500000000", "Rupees one thousand two hundred fifty crore only"],
   ])("%s", (amount, words) => expect(amountInWords(amount)).toBe(words));
 });

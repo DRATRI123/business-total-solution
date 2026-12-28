@@ -1,15 +1,5 @@
 import { ApiError } from "@businessos/api-client";
-import {
-  Button,
-  Checkbox,
-  DecimalInput,
-  Field,
-  Input,
-  Select,
-  Textarea,
-  toast,
-  type FieldProps,
-} from "@businessos/ui";
+import { Button, Checkbox, DecimalInput, Field, Input, Select, Textarea, toast, type FieldProps } from "@businessos/ui";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import {
@@ -147,7 +137,8 @@ export function ApiFormView({
 
 function UnsavedGuard({ dirty, saved }: { dirty: boolean; saved: React.RefObject<boolean> }) {
   const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) => dirty && !saved.current && currentLocation.pathname !== nextLocation.pathname,
+    ({ currentLocation, nextLocation }) =>
+      dirty && !saved.current && currentLocation.pathname !== nextLocation.pathname,
   );
   useEffect(() => {
     if (!dirty) return;
@@ -180,7 +171,15 @@ function useWired(name: string) {
   return { field, error: fieldState.error?.message };
 }
 
-export function TextField({ name, label, hint, required, hideLabel, className, ...input }: Wired & Omit<ComponentProps<"input">, "name" | "required">) {
+export function TextField({
+  name,
+  label,
+  hint,
+  required,
+  hideLabel,
+  className,
+  ...input
+}: Wired & Omit<ComponentProps<"input">, "name" | "required">) {
   const { field, error } = useWired(name);
   return (
     <Field {...{ label, hint, required, hideLabel, className, error }}>
@@ -205,7 +204,15 @@ export function DecimalField({
     </Field>
   );
 }
-export function TextAreaField({ name, label, hint, required, hideLabel, className, ...input }: Wired & Omit<ComponentProps<"textarea">, "name" | "required">) {
+export function TextAreaField({
+  name,
+  label,
+  hint,
+  required,
+  hideLabel,
+  className,
+  ...input
+}: Wired & Omit<ComponentProps<"textarea">, "name" | "required">) {
   const { field, error } = useWired(name);
   return (
     <Field {...{ label, hint, required, hideLabel, className, error }}>
@@ -262,7 +269,9 @@ export function CustomField({
   name,
   children,
   ...field
-}: Wired & { children: (props: { value: string; onChange: (v: unknown) => void; ref: (el: unknown) => void }) => ReactNode }) {
+}: Wired & {
+  children: (props: { value: string; onChange: (v: unknown) => void; ref: (el: unknown) => void }) => ReactNode;
+}) {
   const { field: f, error } = useWired(name);
   return (
     <Field {...field} error={error}>
@@ -271,7 +280,15 @@ export function CustomField({
   );
 }
 
-export function SubmitButton({ state, children, disabled }: { state: { pending: boolean }; children: ReactNode; disabled?: boolean }) {
+export function SubmitButton({
+  state,
+  children,
+  disabled,
+}: {
+  state: { pending: boolean };
+  children: ReactNode;
+  disabled?: boolean;
+}) {
   return (
     <Button type="submit" variant="primary" pending={state.pending} disabled={disabled}>
       {children}

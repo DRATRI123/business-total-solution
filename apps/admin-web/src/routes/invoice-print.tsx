@@ -57,7 +57,11 @@ export function InvoicePrintPage() {
         </Field>
         {format === "a4" && (
           <Field label="Copy" hideLabel>
-            <Select value={copy} onChange={(e) => setCopy(e.target.value)} options={COPIES.map((c) => [c, c] as const)} />
+            <Select
+              value={copy}
+              onChange={(e) => setCopy(e.target.value)}
+              options={COPIES.map((c) => [c, c] as const)}
+            />
           </Field>
         )}
         <Button variant="primary" icon={Printer} onClick={() => window.print()}>
@@ -223,14 +227,16 @@ export function TaxInvoice({ invoice: i, copy }: { invoice: Invoice; copy: strin
             <p className="font-[600]">{amountInWords(t.grand_total)}</p>
           </div>
           <dl className="h-fit space-y-0.5">
-            {[["Taxable value", t.taxable_total] as const, ...taxes, ...(isZero(t.round_off) ? [] : [["Round off", t.round_off] as const])].map(
-              ([label, v]) => (
-                <div key={label} className="flex justify-between">
-                  <dt>{label}</dt>
-                  <dd className="num">{money(v)}</dd>
-                </div>
-              ),
-            )}
+            {[
+              ["Taxable value", t.taxable_total] as const,
+              ...taxes,
+              ...(isZero(t.round_off) ? [] : [["Round off", t.round_off] as const]),
+            ].map(([label, v]) => (
+              <div key={label} className="flex justify-between">
+                <dt>{label}</dt>
+                <dd className="num">{money(v)}</dd>
+              </div>
+            ))}
             <div className="flex items-baseline justify-between border-t border-black pt-1 text-[12pt] font-[700]">
               <dt>Total</dt>
               <dd className="num ledger-total">{inr(t.grand_total)}</dd>

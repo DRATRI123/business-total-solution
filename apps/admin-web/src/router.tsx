@@ -1,7 +1,15 @@
 import type { Permission } from "@businessos/api-client";
 import { Button, EmptyState, ErrorState, PageSkeleton } from "@businessos/ui";
 import type { ComponentType } from "react";
-import { Link, Navigate, Outlet, createBrowserRouter, useLocation, useRouteError, type RouteObject } from "react-router";
+import {
+  Link,
+  Navigate,
+  Outlet,
+  createBrowserRouter,
+  useLocation,
+  useRouteError,
+  type RouteObject,
+} from "react-router";
 import { homeFor } from "./shell/nav";
 import { Shell } from "./shell/shell";
 import { useCan, useSession } from "./lib/session-store";
@@ -35,7 +43,8 @@ function Home() {
 function RouteError() {
   const error = useRouteError();
   // A deploy replaces the chunks that an open tab still refers to.
-  const outdated = error instanceof TypeError && /dynamically imported module|module script|Failed to fetch/i.test(error.message);
+  const outdated =
+    error instanceof TypeError && /dynamically imported module|module script|Failed to fetch/i.test(error.message);
   return (
     <ErrorState
       error={outdated ? new Error("BusinessOS was updated, or the connection dropped. Reload to continue.") : error}

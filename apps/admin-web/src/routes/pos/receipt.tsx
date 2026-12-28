@@ -70,7 +70,11 @@ export function Receipt({ invoice: i, payment }: { invoice: Invoice; payment?: T
           {payment ? (
             <>
               {payment.tenders.map((t, n) => (
-                <Row key={n} label={METHODS[t.method]} value={money(t.method === "cash" ? dec(t.amount).plus(payment.change) : t.amount)} />
+                <Row
+                  key={n}
+                  label={METHODS[t.method]}
+                  value={money(t.method === "cash" ? dec(t.amount).plus(payment.change) : t.amount)}
+                />
               ))}
               {payment.change.gt(0) && <Row label="Change" value={money(payment.change)} />}
             </>
