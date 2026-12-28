@@ -1,6 +1,6 @@
 use std::{
     sync::{Arc, Mutex},
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use async_trait::async_trait;
@@ -291,6 +291,11 @@ fn failure(status: StatusCode, body: &[u8]) -> TransportError {
     }
 }
 
+/// If only the answer to a refresh is lost, the token is spent, but the server accepts it again for
+/// 60 seconds. All attempts together stay within that.
+const REFRESH_ATTEMPTS: u32 = 3;
+const REFRESH_TIMEOUT: Duration = Duration::from_secs(18);
+
 const NO_BODY: Option<&()> = None;
 
 #[async_trait]
@@ -333,17 +338,21 @@ impl Transport for HttpTransport {
             return Ok(None);
         }
         let body = RefreshRequest { refresh_token: Some(current.refresh_token) };
-        let started = Instant::now();
-        let ask =
-            || self.request::<_, SessionResponse>(Method::POST, "/auth/refresh", &[], Some(&body), None);
-        let session = match ask().await {
-            // If only the answer was lost, the token is spent; the server accepts it again for 10 seconds.
-            Err(TransportError::Offline { .. }) if started.elapsed() < Duration::from_secs(8) => {
-                ask().await?
+        let mut attempt = 1;
+        loop {
+            let ask =
+                self.request::<_, SessionResponse>(Method::POST, "/auth/refresh", &[], Some(&body), None);
+            let answer = tokio::time::timeout(REFRESH_TIMEOUT, ask)
+                .await
+                .unwrap_or_else(|_| Err(TransportError::Offline { message: "no answer in time".into() }));
+            match answer {
+                Err(TransportError::Offline { .. }) if attempt < REFRESH_ATTEMPTS => {
+                    attempt += 1;
+                    tokio::time::sleep(Duration::from_millis(500)).await;
+                }
+                r => return self.accept(r?).map(Some),
             }
-            r => r?,
-        };
-        self.accept(session).map(Some)
+        }
     }
 }
 

@@ -49,6 +49,8 @@ pub enum Fault {
     /// The request is processed, then the connection dies.
     DropAfter,
     Status(u16),
+    /// The request is processed, then a proxy answers with this status.
+    StatusAfter(u16),
     Garbage,
 }
 
@@ -56,6 +58,8 @@ pub struct State {
     pub permissions: Vec<String>,
     pub access: HashSet<String>,
     pub refresh: Option<String>,
+    /// The token used last, still accepted within the grace period.
+    pub spent: Option<String>,
     issued: u32,
     pub refreshes: u32,
     pub epoch: u32,
@@ -70,6 +74,8 @@ pub struct State {
     pub bills: HashSet<String>,
     pub pushes: Vec<Vec<Uuid>>,
     pub reject: HashSet<Uuid>,
+    /// What the server makes of the next order.
+    pub order_total: Option<Decimal>,
     /// Decide only this many mutations of the next push.
     pub partial: Option<usize>,
     pub faults: VecDeque<(&'static str, Fault)>,
@@ -131,6 +137,7 @@ impl State {
             permissions: vec!["*".into()],
             access: HashSet::new(),
             refresh: None,
+            spent: None,
             issued: 0,
             refreshes: 0,
             epoch: 1,
@@ -143,6 +150,7 @@ impl State {
                 name: "Till".into(),
                 warehouse_id: Some(MAIN),
                 is_active: true,
+                fiscal_year: "26-27".into(),
                 last_invoice_serial: 41,
             }],
             verdicts: HashMap::new(),
@@ -151,6 +159,7 @@ impl State {
             bills: HashSet::new(),
             pushes: vec![],
             reject: HashSet::new(),
+            order_total: None,
             partial: None,
             faults: VecDeque::new(),
             delay: Duration::ZERO,
@@ -228,6 +237,14 @@ impl State {
         }
     }
 
+    /// A ledger posting re-sends the customer.
+    pub fn post(&mut self, customer: Uuid, amount: Decimal) {
+        let mut v = self.master[&(SyncEntity::Customer, customer)].clone().unwrap();
+        let old: Decimal = v["outstanding"].as_str().unwrap().parse().unwrap();
+        v["outstanding"] = (old + amount).to_string().into();
+        self.put(SyncEntity::Customer, customer, v);
+    }
+
     fn decide(&mut self, m: &Mutation) -> MutationResult {
         let id: Uuid = serde_json::from_value(m.payload["id"].clone()).unwrap();
         let mut result = MutationResult {
@@ -235,6 +252,7 @@ impl State {
             status: MutationStatus::Applied,
             record_id: Some(id),
             document_no: None,
+            grand_total: None,
             error_code: None,
             error_message: None,
             warnings: vec![],
@@ -242,6 +260,13 @@ impl State {
         match self.apply(id, m) {
             Ok(no) => {
                 result.document_no = no;
+                result.grand_total = match m.kind {
+                    MutationKind::OrderCreate => self.order_total.take(),
+                    MutationKind::PosSaleCreate => {
+                        serde_json::from_value(m.payload["offline"]["grand_total"].clone()).unwrap()
+                    }
+                    _ => None,
+                };
                 self.applied.push(id);
                 self.payloads.insert(id, m.payload.clone());
             }
@@ -281,6 +306,7 @@ impl State {
             MutationKind::PaymentCreate => {
                 let o: finance::PaymentInput = serde_json::from_value(p).map_err(bad)?;
                 known(self, o.party_id).ok_or(missing)?;
+                self.post(o.party_id, -o.amount);
                 Ok(Some("RCT/26-27/000001".into()))
             }
             MutationKind::VisitCreate => {
@@ -321,6 +347,10 @@ impl State {
                 device.last_invoice_serial = device.last_invoice_serial.max(serial);
                 for i in &s.items {
                     *self.stock.entry((s.warehouse_id.unwrap(), i.variant_id)).or_default() -= i.quantity;
+                }
+                let paid: Decimal = s.tenders.iter().map(|t| t.amount).sum();
+                if let Some(c) = s.customer_id.filter(|_| paid < bill.grand_total) {
+                    self.post(c, bill.grand_total - paid);
                 }
                 Ok(Some(bill.invoice_no))
             }
@@ -366,7 +396,11 @@ async fn handle(
     }
     let r = respond(&mut s, &path, &headers, &q, &body);
     drop(s);
-    if fault == Some(Fault::DropAfter) { cut() } else { r }
+    match fault {
+        Some(Fault::DropAfter) => cut(),
+        Some(Fault::StatusAfter(c)) => error(c, "INTERNAL"),
+        _ => r,
+    }
 }
 
 fn respond(s: &mut State, path: &str, h: &HeaderMap, q: &HashMap<String, String>, body: &[u8]) -> Response {
@@ -377,9 +411,11 @@ fn respond(s: &mut State, path: &str, h: &HeaderMap, q: &HashMap<String, String>
     if path == "/auth/refresh" {
         s.refreshes += 1;
         let b: auth::RefreshRequest = serde_json::from_slice(body).unwrap();
-        if b.refresh_token.is_none() || b.refresh_token != s.refresh {
+        let graced = b.refresh_token.is_some() && b.refresh_token == s.spent;
+        if b.refresh_token.is_none() || (b.refresh_token != s.refresh && !graced) {
             return error(401, "UNAUTHORIZED");
         }
+        s.spent = b.refresh_token;
         return Json(s.session()).into_response();
     }
     let bearer = h.get("authorization").and_then(|v| v.to_str().ok()?.strip_prefix("Bearer "));

@@ -5,7 +5,7 @@ use rusqlite::{OptionalExtension, params};
 use crate::{
     documents::timestamp,
     error::{Error, Result},
-    master::uuid,
+    master::{decimal, uuid},
     store::Store,
 };
 
@@ -64,28 +64,32 @@ impl Store {
             let (mut applied, mut rejected) = (0, 0);
             for r in results.iter().filter(|r| sent.iter().any(|m| m.id == r.id)) {
                 let id = r.id.to_string();
-                let open: Option<(String, String)> = tx
+                let open: Option<(String, String, Option<String>)> = tx
                     .query_row(
-                        "SELECT o.document_id, d.warnings FROM outbox o JOIN documents d ON d.id = o.document_id
+                        "SELECT o.document_id, d.warnings, d.grand_total FROM outbox o JOIN documents d ON d.id = o.document_id
                          WHERE o.mutation_id = ?1 AND o.status = 'pending'",
                         [&id],
-                        |r| Ok((r.get(0)?, r.get(1)?)),
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
                     )
                     .optional()?;
-                let Some((doc, warnings)) = open else { continue };
+                let Some((doc, warnings, local_total)) = open else { continue };
                 let mut warnings: Vec<String> = serde_json::from_str(&warnings)?;
                 warnings.extend(r.warnings.iter().cloned());
                 match r.status {
                     MutationStatus::Applied => applied += 1,
                     MutationStatus::Rejected => rejected += 1,
                 }
+                let differs = match (r.grand_total, local_total) {
+                    (Some(server), Some(local)) => decimal(&local)? != server,
+                    _ => false,
+                };
                 tx.execute(
                     "UPDATE outbox SET status = ?2, settled_at = ?3 WHERE mutation_id = ?1",
                     [&id, r.status.as_str(), &now],
                 )?;
                 tx.execute(
                     "UPDATE documents SET status = ?2, settled_at = ?3, document_no = coalesce(document_no, ?4),
-                       error_code = ?5, error_message = ?6, warnings = ?7 WHERE id = ?1",
+                       error_code = ?5, error_message = ?6, warnings = ?7, server_total = ?8, total_differs = ?9 WHERE id = ?1",
                     params![
                         doc,
                         r.status.as_str(),
@@ -93,7 +97,9 @@ impl Store {
                         r.document_no,
                         r.error_code,
                         r.error_message,
-                        serde_json::to_string(&warnings)?
+                        serde_json::to_string(&warnings)?,
+                        r.grand_total.map(|t| t.to_string()),
+                        differs
                     ],
                 )?;
             }

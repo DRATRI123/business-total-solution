@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
-    error::{Error, Result},
+    error::{Error, Result, TransportError},
     store::{Store, local_date, meta, profile, set_meta},
 };
 
@@ -97,6 +97,16 @@ fn last_serial(c: &Connection, series: &str, fy: &str) -> Result<i64> {
     .unwrap_or(0))
 }
 
+fn raise_to_server(c: &Connection, d: &Device) -> Result<()> {
+    let fy = d.fiscal_year.as_bytes();
+    if fy.len() != 5
+        || !fy.iter().enumerate().all(|(i, b)| if i == 2 { *b == b'-' } else { b.is_ascii_digit() })
+    {
+        return Err(TransportError::protocol("till without a valid fiscal year").into());
+    }
+    raise_serial(c, &d.code, &d.fiscal_year, d.last_invoice_serial.max(0))
+}
+
 /// Takes the next bill number. Gapless because it commits or rolls back with the bill.
 pub(crate) fn next_bill_no(c: &Connection, device: &Device, date: NaiveDate) -> Result<String> {
     let fy = fiscal_year(date);
@@ -114,11 +124,6 @@ impl Store {
         self.read(current)
     }
 
-    /// Fiscal year of today, in the organization's timezone.
-    pub fn current_fiscal_year(&self) -> Result<String> {
-        self.read(|c| Ok(fiscal_year(local_date(&profile(c)?, self.now())?)))
-    }
-
     /// Makes this store bill as `device`, freshly returned by the server. Numbering continues from the
     /// highest serial known to the server, to this store, or to a store wiped on this machine.
     pub fn assign_device(&self, device: &Device) -> Result<()> {
@@ -129,7 +134,6 @@ impl Store {
         if !device.is_active {
             return Err(Error::DeviceInactive);
         }
-        let fy = self.current_fiscal_year()?;
         let replacing = self.device()?.is_some_and(|d| d.id != device.id);
         let store_name = self.identity().file_name();
         let mut claim = read_claim(self.dir(), device.id)?;
@@ -145,7 +149,7 @@ impl Store {
                     raise_serial(tx, series, year, *serial)?;
                 }
             }
-            raise_serial(tx, &device.code, &fy, device.last_invoice_serial.max(0))?;
+            raise_to_server(tx, device)?;
             set_meta(tx, "device", device)
         })?;
         release.map_or(Ok(()), |r| r.finish(self.dir()))
@@ -178,18 +182,14 @@ impl Store {
         })
     }
 
-    /// Takes over the server's view of the assigned till. `fy_at_request` guards against a serial of
-    /// the old fiscal year arriving after midnight on 1 April.
-    pub(crate) fn refresh_device(&self, devices: &[Device], fy_at_request: &str) -> Result<()> {
-        let today = self.current_fiscal_year()?;
+    /// Takes over the server's view of the assigned till.
+    pub(crate) fn refresh_device(&self, devices: &[Device]) -> Result<()> {
         self.write(|tx| {
             let Some(mut mine) = current(tx)? else { return Ok(()) };
             match devices.iter().find(|d| d.id == mine.id) {
                 // The series never changes under a till that has printed bills.
                 Some(d) if d.code == mine.code => {
-                    if today == fy_at_request {
-                        raise_serial(tx, &d.code, &today, d.last_invoice_serial.max(0))?;
-                    }
+                    raise_to_server(tx, d)?;
                     mine = d.clone();
                 }
                 _ => mine.is_active = false,

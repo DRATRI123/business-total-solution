@@ -63,10 +63,10 @@ Return errors to the UI as `ErrorReport` (`{code, detail, message}`).
   Do not delete `till-*.json`.
 - If an installation is lost with unsynced bills, register a new till instead of reusing the old one: nobody knows
   the last printed number.
-- Stock, balances and available credit are estimates. A pulled customer balance only changes when the server sends
-  that customer again.
+- Stock, balances and available credit are estimates: the server's last figures plus undecided local records. While a
+  record's fate is unknown, balances take the cautious figure. Pending orders reduce the available credit.
 - After a server restore, records the server had accepted after the backup are not sent again. They remain in
   `documents()` until pruned.
-- Offline payments are customer receipts only. Orders show the locally computed total; the server's may differ if
-  prices changed.
+- Offline payments are customer receipts only. Orders are priced by the server; if its total differs from the
+  one shown offline, `total_differs` is set and `server_total` holds the valid amount.
 - On Android the bundled Mozilla roots (plus `extra_ca_pem`) are trusted, not the system store.
