@@ -83,7 +83,9 @@ async fn client(app: TestApp, w: Arc<Setup>, shared: Arc<Mutex<Shared>>, seed: u
             4..=6 if o.is_some() => ("approve", format!("/orders/{}/approve", o.unwrap()), json!({})),
             7..=9 if o.is_some() => ("invoice", format!("/orders/{}/invoice", o.unwrap()), json!({})),
             10 if o.is_some() => ("cancel", format!("/orders/{}/cancel", o.unwrap()), json!({"reason": "x"})),
-            11 if o.is_some() => ("dispatch", format!("/orders/{}/dispatch", o.unwrap()), json!({"carrier": "x"})),
+            11 if o.is_some() => {
+                ("dispatch", format!("/orders/{}/dispatch", o.unwrap()), json!({"carrier": "x"}))
+            }
             12 | 13 if inv.is_some() => {
                 let inv = inv.unwrap();
                 let items = inv["items"].as_array().unwrap();
@@ -91,9 +93,15 @@ async fn client(app: TestApp, w: Arc<Setup>, shared: Arc<Mutex<Shared>>, seed: u
                 for i in items.iter().take(1 + dice.below(items.len())) {
                     let whole = d(&i["quantity"]);
                     let qty = if dice.below(2) == 0 { whole } else { (whole / dec!(3)).round_dp(3) };
-                    back.push(json!({"invoice_item_id": i["id"], "quantity": qty, "restock": dice.below(3) > 0}));
+                    back.push(
+                        json!({"invoice_item_id": i["id"], "quantity": qty, "restock": dice.below(3) > 0}),
+                    );
                 }
-                ("return", format!("/invoices/{}/returns", inv["id"].as_str().unwrap()), json!({"reason": "x", "items": back}))
+                (
+                    "return",
+                    format!("/invoices/{}/returns", inv["id"].as_str().unwrap()),
+                    json!({"reason": "x", "items": back}),
+                )
             }
             14 | 15 => {
                 let mut b = json!({"id": Uuid::now_v7(), "direction": if dice.below(4) == 0 { "out" } else { "in" },
@@ -108,8 +116,16 @@ async fn client(app: TestApp, w: Arc<Setup>, shared: Arc<Mutex<Shared>>, seed: u
                 let q = app.post("/orders/quote", json!({"channel": "pos", "customer_id": customer, "warehouse_id": warehouse, "items": lines})).await;
                 let total = d(&q["totals"]["grand_total"]);
                 let cash = if dice.below(3) == 0 { (total / dec!(2)).round_dp(2) } else { total };
-                let tenders: Vec<_> = [cash].iter().filter(|c| **c > Decimal::ZERO).map(|c| json!({"method": "cash", "amount": c})).collect();
-                ("pos", "/pos/sales".into(), json!({"id": Uuid::now_v7(), "customer_id": customer, "warehouse_id": warehouse, "items": lines, "tenders": tenders}))
+                let tenders: Vec<_> = [cash]
+                    .iter()
+                    .filter(|c| **c > Decimal::ZERO)
+                    .map(|c| json!({"method": "cash", "amount": c}))
+                    .collect();
+                (
+                    "pos",
+                    "/pos/sales".into(),
+                    json!({"id": Uuid::now_v7(), "customer_id": customer, "warehouse_id": warehouse, "items": lines, "tenders": tenders}),
+                )
             }
             18 => {
                 let mut items = vec![];
@@ -118,23 +134,39 @@ async fn client(app: TestApp, w: Arc<Setup>, shared: Arc<Mutex<Shared>>, seed: u
                         items.push(json!({"variant_id": v, "batch": batch(&mut dice, *tracked), "quantity": (["40", "7.125", "60"][dice.below(3)]), "unit_cost": dice.amount(90)}));
                     }
                 }
-                ("receipt", "/goods-receipts".into(), json!({"supplier_id": w.supplier, "warehouse_id": warehouse,
-                    "supplier_invoice_no": Uuid::now_v7().simple().to_string()[..20], "supplier_invoice_date": "2026-05-01", "items": items}))
+                (
+                    "receipt",
+                    "/goods-receipts".into(),
+                    json!({"supplier_id": w.supplier, "warehouse_id": warehouse,
+                    "supplier_invoice_no": Uuid::now_v7().simple().to_string()[..20], "supplier_invoice_date": "2026-05-01", "items": items}),
+                )
             }
             _ => {
                 let (v, tracked) = w.variants[dice.below(w.variants.len())];
                 if tracked || dice.below(2) == 0 {
                     let other = w.warehouses[(warehouse == w.warehouses[0]) as usize];
                     if tracked {
-                        ("adjust", "/stock/adjustments".into(), json!({"warehouse_id": warehouse, "opening": false, "reason": "count",
-                            "lines": [{"variant_id": v, "batch": batch(&mut dice, true), "quantity": "3", "unit_cost": dice.amount(90)}]}))
+                        (
+                            "adjust",
+                            "/stock/adjustments".into(),
+                            json!({"warehouse_id": warehouse, "opening": false, "reason": "count",
+                            "lines": [{"variant_id": v, "batch": batch(&mut dice, true), "quantity": "3", "unit_cost": dice.amount(90)}]}),
+                        )
                     } else {
-                        ("transfer", "/stock/transfers".into(), json!({"from_warehouse_id": warehouse, "to_warehouse_id": other,
-                            "lines": [{"variant_id": v, "quantity": "2.5"}]}))
+                        (
+                            "transfer",
+                            "/stock/transfers".into(),
+                            json!({"from_warehouse_id": warehouse, "to_warehouse_id": other,
+                            "lines": [{"variant_id": v, "quantity": "2.5"}]}),
+                        )
                     }
                 } else {
-                    ("adjust", "/stock/adjustments".into(), json!({"warehouse_id": warehouse, "opening": false, "reason": "count",
-                        "lines": [{"variant_id": v, "quantity": (["-1.5", "2"][dice.below(2)])}]}))
+                    (
+                        "adjust",
+                        "/stock/adjustments".into(),
+                        json!({"warehouse_id": warehouse, "opening": false, "reason": "count",
+                        "lines": [{"variant_id": v, "quantity": (["-1.5", "2"][dice.below(2)])}]}),
+                    )
                 }
             }
         };
@@ -174,15 +206,31 @@ async fn books_agree_after_random_parallel_work(pool: PgPool) {
     let shop = Shop::new(pool).await;
     let app = &shop.app;
     let mut variants = vec![];
-    for (n, (rate, price, incl, tracked)) in
-        [("12", "101.35", false, true), ("18", "49.99", true, false), ("0", "7.77", false, false), ("5", "333.333", false, true)].into_iter().enumerate()
+    for (n, (rate, price, incl, tracked)) in [
+        ("12", "101.35", false, true),
+        ("18", "49.99", true, false),
+        ("0", "7.77", false, false),
+        ("5", "333.333", false, true),
+    ]
+    .into_iter()
+    .enumerate()
     {
         let p = app.post("/products", json!({"name": format!("P{n}"), "hsn_code": "3004", "gst_rate": rate, "unit": "pcs", "track_batches": tracked, "is_active": true,
             "variants": [{"sku": format!("S{n}"), "name": "", "sale_price": price, "sale_price_includes_tax": incl, "purchase_price": "31.4159", "reorder_level": "0", "is_active": true}]})).await;
         variants.push((id(&p["variants"][0]["id"]), tracked));
     }
-    let other = app.post("/warehouses", json!({"code": "W2", "name": "Two", "state_code": "24", "is_default": false, "is_active": true})).await;
-    let supplier = app.post("/suppliers", json!({"name": "S", "state_code": "27", "gstin": common::gstin("27"), "credit_days": 0})).await;
+    let other = app
+        .post(
+            "/warehouses",
+            json!({"code": "W2", "name": "Two", "state_code": "24", "is_default": false, "is_active": true}),
+        )
+        .await;
+    let supplier = app
+        .post(
+            "/suppliers",
+            json!({"name": "S", "state_code": "27", "gstin": common::gstin("27"), "credit_days": 0}),
+        )
+        .await;
     let setup = Setup {
         customers: vec![
             shop.customer("HOME", "24", None, 0).await,
@@ -195,26 +243,51 @@ async fn books_agree_after_random_parallel_work(pool: PgPool) {
     };
     for w in &setup.warehouses {
         for (v, tracked) in &setup.variants {
-            let batch = if *tracked { json!({"batch_no": "B0", "expiry_date": "2028-01-31"}) } else { Value::Null };
-            app.post("/stock/adjustments", json!({"warehouse_id": w, "opening": true, "reason": "opening",
-                "lines": [{"variant_id": v, "batch": batch, "quantity": "150", "unit_cost": "31.4159"}]})).await;
+            let batch =
+                if *tracked { json!({"batch_no": "B0", "expiry_date": "2028-01-31"}) } else { Value::Null };
+            app.post(
+                "/stock/adjustments",
+                json!({"warehouse_id": w, "opening": true, "reason": "opening",
+                "lines": [{"variant_id": v, "batch": batch, "quantity": "150", "unit_cost": "31.4159"}]}),
+            )
+            .await;
         }
     }
     let (setup, shared) = (Arc::new(setup), Arc::new(Mutex::new(Shared::default())));
     let seed = env("QA_SEED", 20261228);
     let clients = (0..env("QA_CLIENTS", 6))
-        .map(|n| tokio::spawn(client(app.clone(), setup.clone(), shared.clone(), seed.wrapping_mul(2654435761 + n * 97), env("QA_OPS", 60))))
+        .map(|n| {
+            tokio::spawn(client(
+                app.clone(),
+                setup.clone(),
+                shared.clone(),
+                seed.wrapping_mul(2654435761 + n * 97),
+                env("QA_OPS", 60),
+            ))
+        })
         .collect::<Vec<_>>();
     for c in clients {
         c.await.unwrap();
     }
-    let s = shared.lock().unwrap();
+    let s = std::mem::take(&mut *shared.lock().unwrap());
     println!("seed {seed}: {:#?}", s.outcomes);
     assert!(s.broken.is_empty(), "{:#?}", s.broken);
-    for what in ["approve 200", "invoice 201", "return 201", "payment 201", "advance 200", "pos 201", "receipt 201", "transfer 201"] {
-        assert!(s.outcomes.keys().any(|k| k.starts_with(what)), "never happened: {what} in {:?}", s.outcomes.keys());
+    for what in [
+        "approve 200",
+        "invoice 201",
+        "return 201",
+        "payment 201",
+        "advance 200",
+        "pos 201",
+        "receipt 201",
+        "transfer 201",
+    ] {
+        assert!(
+            s.outcomes.keys().any(|k| k.starts_with(what)),
+            "never happened: {what} in {:?}",
+            s.outcomes.keys()
+        );
     }
-    drop(s);
 
     app.assert_books_consistent().await;
     let tb = app.get("/accounting/trial-balance").await;
@@ -229,8 +302,13 @@ async fn books_agree_after_random_parallel_work(pool: PgPool) {
     let mut owed = Decimal::ZERO;
     for c in &setup.customers {
         let mut tx = shop.tx().await;
-        let due: Decimal = sqlx::query_scalar("SELECT coalesce(sum(grand_total - amount_settled), 0) FROM invoices WHERE customer_id = $1")
-            .bind(c).fetch_one(&mut *tx).await.unwrap();
+        let due: Decimal = sqlx::query_scalar(
+            "SELECT coalesce(sum(grand_total - amount_settled), 0) FROM invoices WHERE customer_id = $1",
+        )
+        .bind(c)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
         drop(tx);
         let advance = d(&app.get(&format!("/customers/{c}/advance")).await["available"]);
         let customer = app.get(&format!("/customers/{c}")).await;
@@ -240,7 +318,12 @@ async fn books_agree_after_random_parallel_work(pool: PgPool) {
         assert_eq!(d(&ledger["closing_balance"]), due - advance, "{}", customer["name"]);
         owed += due - advance;
         let row = aging.as_array().unwrap().iter().find(|r| r["customer_id"] == json!(c));
-        assert_eq!(row.map_or(Decimal::ZERO, |r| d(&r["total"])), due - advance, "aging of {}", customer["name"]);
+        assert_eq!(
+            row.map_or(Decimal::ZERO, |r| d(&r["total"])),
+            due - advance,
+            "aging of {}",
+            customer["name"]
+        );
     }
     assert_eq!(account("1100"), owed);
     // GST returns read the documents, the trial balance the ledger.
@@ -253,10 +336,16 @@ async fn books_agree_after_random_parallel_work(pool: PgPool) {
     let (value, movements, units): (Decimal, i64, Decimal) = sqlx::query_as(
         "SELECT (SELECT coalesce(sum(on_hand * avg_cost), 0) FROM stock_balances), count(*),
                 coalesce(sum(abs(quantity)), 0) FROM stock_movements",
-    ).fetch_one(&mut *tx).await.unwrap();
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
     let drift = account("1200") - value;
     let bound = Decimal::from(movements) * dec!(0.005) + units * dec!(0.00005);
-    println!("inventory account {} stock value {value:.4} drift {drift:.4} after {movements} movements (rounding allows {bound:.2})", account("1200"));
+    println!(
+        "inventory account {} stock value {value:.4} drift {drift:.4} after {movements} movements (rounding allows {bound:.2})",
+        account("1200")
+    );
     assert!(drift.abs() <= bound, "inventory account and stock differ by {drift}, rounding explains {bound}");
 }
 
@@ -272,15 +361,28 @@ async fn simultaneous_duplicates_take_effect_once(pool: PgPool) {
     o["id"] = json!(Uuid::now_v7());
     for (path, body, count) in [
         ("/orders".to_owned(), o, "SELECT count(*) FROM sales_orders"),
-        ("/payments".into(), json!({"id": Uuid::now_v7(), "direction": "in", "party_id": c, "method": "cash", "amount": "7", "allocations": []}),
-            "SELECT count(*) FROM payments"),
-        ("/pos/sales".into(), json!({"id": Uuid::now_v7(), "items": [line(v, "1")], "tenders": [{"method": "cash", "amount": "112"}]}),
-            "SELECT count(*) FROM invoices"),
-        ("/stock/adjustments".into(), json!({"warehouse_id": shop.warehouse, "opening": true, "reason": "x",
-            "lines": [{"variant_id": v, "quantity": "1", "unit_cost": "1"}]}), "SELECT count(*) FROM stock_movements WHERE ref_type = 'opening_stock'"),
+        (
+            "/payments".into(),
+            json!({"id": Uuid::now_v7(), "direction": "in", "party_id": c, "method": "cash", "amount": "7", "allocations": []}),
+            "SELECT count(*) FROM payments",
+        ),
+        (
+            "/pos/sales".into(),
+            json!({"id": Uuid::now_v7(), "items": [line(v, "1")], "tenders": [{"method": "cash", "amount": "112"}]}),
+            "SELECT count(*) FROM invoices",
+        ),
+        (
+            "/stock/adjustments".into(),
+            json!({"warehouse_id": shop.warehouse, "opening": true, "reason": "x",
+            "lines": [{"variant_id": v, "quantity": "1", "unit_cost": "1"}]}),
+            "SELECT count(*) FROM stock_movements WHERE ref_type = 'opening_stock'",
+        ),
         (format!("/orders/{approved}/invoice"), json!({}), "SELECT count(*) FROM invoices"),
-        ("/visits".into(), json!({"id": Uuid::now_v7(), "customer_id": c, "visited_at": "2026-05-01T00:00:00Z", "purpose": "x"}),
-            "SELECT count(*) FROM visits"),
+        (
+            "/visits".into(),
+            json!({"id": Uuid::now_v7(), "customer_id": c, "visited_at": "2026-05-01T00:00:00Z", "purpose": "x"}),
+            "SELECT count(*) FROM visits",
+        ),
     ] {
         let before = shop.count(count).await;
         let key = Uuid::now_v7().to_string();

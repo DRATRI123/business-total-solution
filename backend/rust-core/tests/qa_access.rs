@@ -192,49 +192,77 @@ impl World {
             (_, "/roles" | "/roles/{id}") => {
                 json!({"name": format!("{m} {short}"), "permissions": ["products.read"]})
             }
-            (_, "/territories") => json!({"name": format!("{m} {short}"), "parent_id": self.ids.get("territory")}),
-            (_, "/categories") => json!({"name": format!("{m} {short}"), "parent_id": self.ids.get("category")}),
+            (_, "/territories") => {
+                json!({"name": format!("{m} {short}"), "parent_id": self.ids.get("territory")})
+            }
+            (_, "/categories") => {
+                json!({"name": format!("{m} {short}"), "parent_id": self.ids.get("category")})
+            }
             (_, "/categories/{id}") => json!({"name": format!("{m} {short}")}),
-            (_, "/products" | "/products/{id}") => json!({"category_id": i("category"), "name": format!("{m} {short}"),
+            (_, "/products" | "/products/{id}") => {
+                json!({"category_id": i("category"), "name": format!("{m} {short}"),
                 "hsn_code": "3004", "gst_rate": "12", "unit": "pcs", "track_batches": false, "is_active": true, "version": 1,
                 "variants": [{"id": if path.ends_with('}') { json!(i("variant")) } else { Value::Null }, "sku": short, "name": m,
-                    "sale_price": "100", "sale_price_includes_tax": false, "purchase_price": "77.77", "reorder_level": "0", "is_active": true}]}),
+                    "sale_price": "100", "sale_price_includes_tax": false, "purchase_price": "77.77", "reorder_level": "0", "is_active": true}]})
+            }
             (_, "/price-lists" | "/price-lists/{id}") => {
                 json!({"name": format!("{m} {short}"), "prices_include_tax": false, "is_active": true})
             }
-            (_, "/price-lists/{id}/items") => json!({"items": [{"variant_id": i("variant"), "min_qty": "1", "price": "95"}]}),
-            (_, "/customers" | "/customers/{id}") => json!({"code": format!("{m}-{short}"), "name": format!("{m} customer"),
+            (_, "/price-lists/{id}/items") => {
+                json!({"items": [{"variant_id": i("variant"), "min_qty": "1", "price": "95"}]})
+            }
+            (_, "/customers" | "/customers/{id}") => {
+                json!({"code": format!("{m}-{short}"), "name": format!("{m} customer"),
                 "customer_type": "retailer", "state_code": "24", "credit_limit": null, "credit_days": 0, "status": "approved",
                 "price_list_id": i("price_list"), "territory_id": i("territory"), "email_opt_in": false, "sms_opt_in": false,
-                "whatsapp_opt_in": false, "version": 1}),
-            (_, "/suppliers" | "/suppliers/{id}") => json!({"code": format!("{m}-S{short}"), "name": format!("{m} supplier"),
-                "state_code": "24", "credit_days": 0, "version": 1}),
-            (_, "/warehouses" | "/warehouses/{id}") => json!({"code": short[..6].to_uppercase(), "name": format!("{m} godown"),
-                "state_code": "24", "is_default": false, "is_active": true}),
+                "whatsapp_opt_in": false, "version": 1})
+            }
+            (_, "/suppliers" | "/suppliers/{id}") => {
+                json!({"code": format!("{m}-S{short}"), "name": format!("{m} supplier"),
+                "state_code": "24", "credit_days": 0, "version": 1})
+            }
+            (_, "/warehouses" | "/warehouses/{id}") => {
+                json!({"code": short[..6].to_uppercase(), "name": format!("{m} godown"),
+                "state_code": "24", "is_default": false, "is_active": true})
+            }
             (_, "/stock/adjustments") => json!({"warehouse_id": i("warehouse"), "opening": true, "reason": m,
                 "lines": [{"variant_id": i("variant"), "quantity": "100", "unit_cost": "77.77"}]}),
-            (_, "/stock/transfers") => json!({"from_warehouse_id": i("warehouse"), "to_warehouse_id": i("warehouse2"),
-                "lines": [{"variant_id": i("variant"), "quantity": "1"}]}),
+            (_, "/stock/transfers") => {
+                json!({"from_warehouse_id": i("warehouse"), "to_warehouse_id": i("warehouse2"),
+                "lines": [{"variant_id": i("variant"), "quantity": "1"}]})
+            }
             (_, "/purchase-orders") => json!({"supplier_id": i("supplier"), "warehouse_id": i("warehouse"),
                 "items": [{"variant_id": i("variant"), "quantity": "5", "unit_cost": "77.77"}]}),
-            (_, "/goods-receipts") => json!({"purchase_order_id": i("purchase_order"), "supplier_id": i("supplier"),
+            (_, "/goods-receipts") => {
+                json!({"purchase_order_id": i("purchase_order"), "supplier_id": i("supplier"),
                 "warehouse_id": i("warehouse"), "supplier_invoice_no": short, "supplier_invoice_date": "2026-04-02",
-                "items": [{"purchase_order_item_id": i("purchase_order_item"), "variant_id": i("variant"), "quantity": "1", "unit_cost": "77.77"}]}),
+                "items": [{"purchase_order_item_id": i("purchase_order_item"), "variant_id": i("variant"), "quantity": "1", "unit_cost": "77.77"}]})
+            }
             (_, "/orders" | "/orders/quote") => json!({"channel": "wholesale", "customer_id": i("customer"),
                 "warehouse_id": i("warehouse"), "items": [{"variant_id": i("variant"), "quantity": "2"}]}),
             (_, "/orders/{id}/cancel") => json!({"reason": m}),
             (_, "/orders/{id}/dispatch") => json!({"carrier": m}),
             (_, "/invoices/{id}/returns") => json!({"reason": m,
                 "items": [{"invoice_item_id": i("invoice_item"), "quantity": "1", "restock": true}]}),
-            (_, "/pos/sales") => json!({"id": Uuid::now_v7(), "warehouse_id": i("warehouse"), "customer_id": i("customer"),
-                "items": [{"variant_id": i("variant"), "quantity": "1"}], "tenders": [{"method": "cash", "amount": "50"}]}),
-            (_, "/payments") => json!({"id": Uuid::now_v7(), "direction": "in", "party_id": i("customer"), "method": "cash",
-                "amount": "10", "allocations": [{"invoice_id": i("invoice"), "amount": "5"}]}),
-            (_, "/customers/{id}/apply-advance") => json!({"allocations": [{"invoice_id": i("invoice"), "amount": "1"}]}),
-            (_, "/visits") => json!({"id": Uuid::now_v7(), "customer_id": i("customer"), "order_id": i("order"),
-                "visited_at": "2026-04-02T00:00:00Z", "purpose": m}),
+            (_, "/pos/sales") => {
+                json!({"id": Uuid::now_v7(), "warehouse_id": i("warehouse"), "customer_id": i("customer"),
+                "items": [{"variant_id": i("variant"), "quantity": "1"}], "tenders": [{"method": "cash", "amount": "50"}]})
+            }
+            (_, "/payments") => {
+                json!({"id": Uuid::now_v7(), "direction": "in", "party_id": i("customer"), "method": "cash",
+                "amount": "10", "allocations": [{"invoice_id": i("invoice"), "amount": "5"}]})
+            }
+            (_, "/customers/{id}/apply-advance") => {
+                json!({"allocations": [{"invoice_id": i("invoice"), "amount": "1"}]})
+            }
+            (_, "/visits") => {
+                json!({"id": Uuid::now_v7(), "customer_id": i("customer"), "order_id": i("order"),
+                "visited_at": "2026-04-02T00:00:00Z", "purpose": m})
+            }
             (_, "/sync/devices") => json!({"name": format!("{m} till"), "warehouse_id": i("warehouse")}),
-            (_, "/sync/devices/{id}") => json!({"name": format!("{m} till"), "warehouse_id": i("warehouse"), "is_active": true}),
+            (_, "/sync/devices/{id}") => {
+                json!({"name": format!("{m} till"), "warehouse_id": i("warehouse"), "is_active": true})
+            }
             (_, "/sync/push") => json!({"device_id": null, "mutations": []}),
             (_, "/sync/rejected/{mutation_id}/resolve") => json!({"note": m}),
             _ => json!({}),
@@ -245,15 +273,42 @@ impl World {
     async fn fingerprint(&self) -> Vec<(String, String)> {
         let mut out = vec![];
         for t in [
-            "organizations", "users", "roles", "territories", "audit_log", "categories", "products",
-            "product_variants", "price_lists", "price_list_items", "parties", "warehouses", "batches",
-            "stock_balances", "stock_movements", "stock_reservations", "purchase_orders", "goods_receipts",
-            "sales_orders", "sales_order_items", "invoices", "invoice_items", "credit_notes", "payments",
-            "payment_allocations", "advance_uses", "visits", "devices", "sync_mutations", "journal_entries",
+            "organizations",
+            "users",
+            "roles",
+            "territories",
+            "audit_log",
+            "categories",
+            "products",
+            "product_variants",
+            "price_lists",
+            "price_list_items",
+            "parties",
+            "warehouses",
+            "batches",
+            "stock_balances",
+            "stock_movements",
+            "stock_reservations",
+            "purchase_orders",
+            "goods_receipts",
+            "sales_orders",
+            "sales_order_items",
+            "invoices",
+            "invoice_items",
+            "credit_notes",
+            "payments",
+            "payment_allocations",
+            "advance_uses",
+            "visits",
+            "devices",
+            "sync_mutations",
+            "journal_entries",
             "journal_lines",
         ] {
-            let mut tx = businessos_server::db::Db::new(self.app.pool.clone()).tenant(self.app.org).await.unwrap();
-            let sql = format!("SELECT md5(coalesce(string_agg(t::text, '|' ORDER BY t::text), '')) FROM {t} t");
+            let mut tx =
+                businessos_server::db::Db::new(self.app.pool.clone()).tenant(self.app.org).await.unwrap();
+            let sql =
+                format!("SELECT md5(coalesce(string_agg(t::text, '|' ORDER BY t::text), '')) FROM {t} t");
             let v: String = sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).fetch_one(&mut *tx).await.unwrap();
             out.push((t.into(), v));
         }
@@ -386,7 +441,12 @@ async fn no_operation_reaches_another_tenant(pool: PgPool) {
             format!("?customer_id={}&party_id={}", a.id("customer"), a.id("customer")),
             format!("?warehouse_id={}", a.id("warehouse")),
             format!("?variant_id={}&supplier_id={}", a.id("variant"), a.id("supplier")),
-            format!("?user_id={}&category_id={}&territory_id={}", a.app.user, a.id("category"), a.id("territory")),
+            format!(
+                "?user_id={}&category_id={}&territory_id={}",
+                a.app.user,
+                a.id("category"),
+                a.id("territory")
+            ),
             format!("?entity=orders&entity_id={}", a.id("order")),
         ] {
             let (status, v) = b.app.call(method, &format!("{path}{query}"), None, None).await;
@@ -424,7 +484,8 @@ async fn replayed_ids_and_keys_do_not_cross_tenants(pool: PgPool) {
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
 async fn colleagues_records_stay_private(pool: PgPool) {
     let w = World::new(TestApp::new(pool).await, "ALPHAORG").await;
-    let (one, two) = (w.app.as_role("Medical Representative").await, w.app.as_role("Medical Representative").await);
+    let (one, two) =
+        (w.app.as_role("Medical Representative").await, w.app.as_role("Medical Representative").await);
     let secret = "SECRETNOTE";
     let mut o = w.body("POST", "/orders").unwrap();
     (o["id"], o["notes"]) = (json!(Uuid::now_v7()), json!(secret));
@@ -439,14 +500,24 @@ async fn colleagues_records_stay_private(pool: PgPool) {
 
     two.fails("GET", &order_path, None, 404, "NOT_FOUND").await;
     two.fails("POST", &format!("{order_path}/cancel"), Some(json!({"reason": "x"})), 404, "NOT_FOUND").await;
-    for path in ["/orders?per_page=200", "/orders?q=ORD", "/visits?per_page=200", "/sync/pull?limit=1000",
-        &format!("/visits?user_id={}", one.user), &format!("/orders?customer_id={}", w.id("customer"))] {
+    for path in [
+        "/orders?per_page=200",
+        "/orders?q=ORD",
+        "/visits?per_page=200",
+        "/sync/pull?limit=1000",
+        &format!("/visits?user_id={}", one.user),
+        &format!("/orders?customer_id={}", w.id("customer")),
+    ] {
         let got = two.get(path).await.to_string();
         assert!(!got.contains(secret) && !got.contains(order["id"].as_str().unwrap()), "{path}: {got}");
     }
     // Replaying a colleague's id with their exact body or another one.
     for (path, body) in [("/orders", o), ("/visits", v.clone()), ("/payments", p)] {
-        for body in [body.clone(), { let mut b = body; b["notes"] = json!("other"); b }] {
+        for body in [body.clone(), {
+            let mut b = body;
+            b["notes"] = json!("other");
+            b
+        }] {
             let (status, got) = two.call("POST", path, None, Some(body)).await;
             assert!(!got.to_string().contains(secret), "{path} replay: {status} {got}");
             assert!(status.is_client_error(), "{path} replay: {status} {got}");
@@ -472,7 +543,14 @@ async fn colleagues_records_stay_private(pool: PgPool) {
 
     // Purchase cost and stock value are for those who may see purchases.
     for user in [&one, &c1] {
-        for path in ["/products", "/stock?per_page=200", "/stock/movements", "/catalog", "/sync/pull?limit=1000", "/sync/stock"] {
+        for path in [
+            "/products",
+            "/stock?per_page=200",
+            "/stock/movements",
+            "/catalog",
+            "/sync/pull?limit=1000",
+            "/sync/stock",
+        ] {
             let got = user.get(path).await.to_string();
             assert!(!got.contains("77.77"), "{path} shows the purchase cost: {got}");
         }
@@ -494,12 +572,24 @@ async fn user_managers_cannot_raise_rights(pool: PgPool) {
     let boss = format!("/users/{}", app.user);
     for (method, path, body) in [
         ("PUT", me.as_str(), json!({"full_name": "x", "role_id": owner, "is_active": true})),
-        ("POST", "/users", json!({"email": "n@example.com", "full_name": "x", "password": PASSWORD, "role_id": owner})),
+        (
+            "POST",
+            "/users",
+            json!({"email": "n@example.com", "full_name": "x", "password": PASSWORD, "role_id": owner}),
+        ),
         ("POST", "/roles", json!({"name": "All", "permissions": ["*"]})),
         ("POST", "/roles", json!({"name": "All", "permissions": ["accounting.read"]})),
-        ("PUT", &format!("/roles/{}", hr["id"].as_str().unwrap()), json!({"name": "HR", "permissions": ["users.manage", "org.manage"]})),
+        (
+            "PUT",
+            &format!("/roles/{}", hr["id"].as_str().unwrap()),
+            json!({"name": "HR", "permissions": ["users.manage", "org.manage"]}),
+        ),
         ("PUT", &format!("/roles/{}", owner.as_str().unwrap()), json!({"name": "Owner", "permissions": []})),
-        ("PUT", &boss, json!({"full_name": "x", "role_id": owner, "is_active": true, "password": "taken over 123"})),
+        (
+            "PUT",
+            &boss,
+            json!({"full_name": "x", "role_id": owner, "is_active": true, "password": "taken over 123"}),
+        ),
         ("PUT", &boss, json!({"full_name": "x", "role_id": owner, "is_active": false})),
         ("PUT", &boss, json!({"full_name": "x", "role_id": hr["id"], "is_active": true})),
     ] {
