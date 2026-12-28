@@ -180,7 +180,7 @@ const made = {};
 try {
   sql(`CREATE DATABASE ${database}`, "postgres");
   execFileSync(join(target, "businessos-server"), ["migrate"], { env: { ...process.env, ...env } });
-  run(join(target, "businessos-server"), ["serve"], env);
+  let server = run(join(target, "businessos-server"), ["serve"], env);
   cable.listen(CABLE, "127.0.0.1");
   // What tauri-driver would set. The desktop services the bus starts complain a lot; none of them is needed.
   const automation = { TAURI_AUTOMATION: "true", TAURI_WEBVIEW_AUTOMATION: "true" };
@@ -423,16 +423,87 @@ try {
     await shot("7-counter-dark");
   });
 
-  await step("sign out and back in", async () => {
+  await step("a split payment with the rest on credit", async () => {
+    await click(find("field", "Customer"));
+    await until("search", () => js("return document.activeElement.placeholder === 'Name, code or phone'"));
+    await keys("anand");
+    await until("one match", () => js("return document.querySelectorAll('[role=option]').length === 1"));
+    await keys(KEY.Enter);
+    await sees("Anand Medical");
+    await fill("Cash amount", "50");
+    await press("Split payment");
+    await fill("UPI amount", "30");
+    await press("Complete, ₹25.00 on credit");
+    await sees("₹25.00 is on Anand Medical's account.");
+    await sees("No change to give");
+    await gone("waiting to send");
+    const paid = "SELECT sum(amount) FROM payments WHERE party_id";
+    assert.equal(sql(`SET app.org_id = '${made.org}'; ${paid} = '${made["Anand Medical"].id}'`), "80.00");
+  });
+
+  await step("an ended session: work goes on, and signing in again sends it", async () => {
+    // With another signing secret no access token is valid any more.
+    server.kill();
+    sql("SET app.auth_scope = 'on'; UPDATE refresh_tokens SET revoked_at = now()");
+    server = run(join(target, "businessos-server"), ["serve"], { ...env, JWT_SECRET: env.JWT_SECRET.toUpperCase() });
+    token = (await until("server", () => api("POST", "/auth/login", { email, password }))).access_token;
+    await go(`/new/payment?customer=${made["Anand Medical"].id}`);
+    await fill("Amount", "25");
+    await press("Save payment");
+    await sees("Your session has ended. You can keep working");
+    await sees("1 waiting to send");
+    await press("Sign in again");
+    await fill(`Password of ${email}`, password);
+    await press("Sign in");
+    await gone("waiting to send");
+    await sees("Online");
+  });
+
+  await step("a refused record can be discarded with a reason", async () => {
+    plug(false);
+    await press("Sync now");
+    await sees("Offline. You can keep working");
+    await go(`/new/order?customer=${made["Anand Medical"].id}`);
+    await sees("Order type");
+    await click(find("field", "Scan or search"));
+    await keys("TRI0001" + KEY.Enter);
+    await sees("₹105.00");
+    await press("Save order");
+    await sees("Waiting to send");
+    const { items } = await api("GET", "/products?q=Triphala");
+    const product = await api("GET", `/products/${items[0].id}`);
+    await api("PUT", `/products/${product.id}`, { ...product, is_active: false });
+    plug(true);
+    await press("Sync now");
+    await press("1 refused");
+    await press("Discard");
+    await fill("Reason", "Not sold any more");
+    await press("Discard");
+    await sees("Nothing was refused");
+  });
+
+  await step("a field representative gets only the field screens", async () => {
+    const role = (await api("GET", "/roles")).find(
+      (r) => r.permissions.includes("visits.create") && !r.permissions.includes("*"),
+    );
+    const rep = { email: "ravi@example.test", full_name: "Ravi Shah", password, role_id: role.id };
+    await api("POST", "/users", { ...rep, phone: null, territory_id: null });
     await press("Asha Patel");
     await press("Sign out");
     await sees("You need an internet connection to sign in again.");
-    await click(js(`return document.querySelector("[role=alertdialog] button:last-child")`));
+    await press("Sign out");
     await sees("Server address");
-    await fill("Email", email);
+    await fill("Email", rep.email);
     await fill("Password", password);
     await press("Sign in");
-    await sees("Till P01, Front counter");
+    await press("Customers");
+    await sees("Ravi Shah");
+    await sees("Anand Medical");
+    await gone("Counter");
+    await go("/sale");
+    await sees("This page is not available for your role");
+    await go("/records");
+    await sees("Nothing here");
     await closeApp();
   });
 } finally {
