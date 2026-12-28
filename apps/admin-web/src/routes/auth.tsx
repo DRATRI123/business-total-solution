@@ -135,7 +135,7 @@ export function RegisterPage() {
           <TextField
             name="gstin"
             label="GSTIN"
-            hint="Leave blank if not registered."
+            hint="Blank if you are not registered: invoices then carry no GST."
             maxLength={15}
             className="[&_input]:uppercase"
           />

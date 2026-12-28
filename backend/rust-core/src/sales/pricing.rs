@@ -8,7 +8,7 @@ use businessos_contracts::{
 };
 use businessos_domain::{
     credit::CreditPosition,
-    gst::{self, DocumentTotals, LineAmounts, LineInput, Supply},
+    gst::{self, DocumentTotals, LineAmounts, LineInput, Supply, sale_rate},
     pricing::{PriceBreak, resolve_price},
 };
 
@@ -229,7 +229,10 @@ pub(crate) async fn price_lines(
     .fetch_all(&mut **tx)
     .await?
     .into_iter()
-    .map(|v| (v.id, v))
+    .map(|mut v| {
+        v.gst_rate = sale_rate(warehouse.gstin.as_deref(), v.gst_rate);
+        (v.id, v)
+    })
     .collect();
     let mut breaks: HashMap<Uuid, Vec<PriceBreak>> = HashMap::new();
     let mut channel_list = None;

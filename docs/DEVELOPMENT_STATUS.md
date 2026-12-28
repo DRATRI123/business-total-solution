@@ -25,8 +25,6 @@ As of 2026-12-28. "Verified" means the orchestrator ran the check; evidence is i
 - After restoring a backup, bills synced since that backup are not sent again by the devices.
 - The login rate limiter is per server process.
 
-- A business without a GSTIN is still charged GST on its invoices; an unregistered seller may not collect it. **Do not
-  invoice without a GSTIN until this is fixed.**
 
 ## Needs the owner
 - An accountant must confirm the GST treatment before real use, especially when input credit is claimed (decision 12).

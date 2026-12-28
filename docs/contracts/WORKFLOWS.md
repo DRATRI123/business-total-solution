@@ -40,10 +40,15 @@ The seller on an invoice is the warehouse's registration. A warehouse outside th
 GSTIN before anything is quoted, approved or sold from it (409 INVALID_STATE). A transfer between warehouses of different
 states is a taxable supply between two registrations and is refused until transfer invoices exist.
 
+**Without a registration** (no GSTIN of the warehouse, nor of the organization in the same state) sales carry 0% GST, and
+GST paid on purchases is not input credit but part of the goods' cost (`gst::sale_rate`, `gst::registration`). An order
+keeps the rate it was created with. Offline tills learn of a changed GSTIN when their session renews, within about 15
+minutes of being online; until then their bills are accepted with a warning about the rate.
+
 ## Journal postings (`ref_type`, unique per document)
 | Document | Debit | Credit |
 |---|---|---|
-| `goods_receipt` | Inventory (taxable), Input GST | Payable [supplier] |
+| `goods_receipt` | Inventory (taxable), Input GST (added to Inventory without a registration) | Payable [supplier] |
 | `invoice` | Receivable [customer] | Sales (taxable), Output GST, Round off |
 | `invoice_cogs` | Cost of goods (qty × average cost) | Inventory |
 | `credit_note` | Sales returns, Output GST, Round off | Receivable [customer] |
