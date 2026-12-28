@@ -18,11 +18,11 @@ KWallet.
 
 ## Build
 
-| Platform | Command (in `apps/field`)                                  | State                                                  |
-| -------- | ---------------------------------------------------------- | ------------------------------------------------------ |
-| Linux    | `pnpm tauri build --bundles deb`                           | debug binary run, debug package made but not installed |
-| Windows  | `pnpm tauri build --bundles nsis`, on Windows              | not built yet                                          |
-| Android  | see below                                                  | built; tested without its screens, see below           |
+| Platform | Command (in `apps/field`)                     | State                                                  |
+| -------- | --------------------------------------------- | ------------------------------------------------------ |
+| Linux    | `pnpm tauri build --bundles deb`              | debug binary run, debug package made but not installed |
+| Windows  | `pnpm tauri build --bundles nsis`, on Windows | not built yet                                          |
+| Android  | see below                                     | built; tested without its screens, see below           |
 
 ### Android
 
@@ -49,9 +49,9 @@ Android only updates an app that is signed with the same key. Changing or losing
 unsent records with it.
 
 **Tested** on 2026-12-28 in an emulator (Android 14, x86-64, no hardware acceleration) with a temporary build that called the
-app's Rust code directly: sign-in, the Android key store, the encrypted database, a till, an offline-priced bill, sync, and
+app's Rust code directly: sign-in, the Android key store, the encrypted database, a till, a bill made from the data on the device, sync, and
 all of it again after the app was killed.
-**Not tested**: the screens on Android (the browser component of that emulator crashes on any page, its own test app
+**Not tested**: work without a connection on Android, the screens on Android (the browser component of that emulator crashes on any page, its own test app
 included), and a real phone. Try sign-in, a sale, the keyboard and a restart on a real phone before staff use it.
 
 ## Where things live
