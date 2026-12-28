@@ -1,5 +1,9 @@
+mod access;
+mod settings;
+pub(crate) mod support;
+
 use crate::prelude::*;
 
 pub fn router() -> OpenApiRouter<AppState> {
-    OpenApiRouter::new()
+    settings::router().merge(access::router())
 }
