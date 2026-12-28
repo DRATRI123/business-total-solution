@@ -1,0 +1,11 @@
+@import "tailwindcss";
+@import "@businessos/ui/theme.css";
+@source "../../../packages/ui/src";
+@custom-variant dark (&:where([data-theme="dark"] *));
+
+@media print {
+  html,
+  body {
+    background: #fff !important;
+  }
+}

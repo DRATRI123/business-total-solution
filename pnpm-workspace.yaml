@@ -1,0 +1,9 @@
+packages:
+  - apps/*
+  - packages/*
+# openapi-typescript and jsx-a11y work with these versions but have not widened their peer ranges yet.
+peerDependencyRules:
+  allowedVersions:
+    typescript: "6"
+onlyBuiltDependencies:
+  - esbuild
