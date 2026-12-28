@@ -119,6 +119,7 @@ async fn advances_are_applied_and_refunded_oldest_first(pool: PgPool) {
     let ghost = format!("/customers/{}/advance", Uuid::now_v7());
     app.fails("GET", &ghost, None, 404, "NOT_FOUND").await;
     app.assert_books_consistent().await;
+    app.assert_stock_value_booked().await;
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
@@ -146,6 +147,7 @@ async fn a_return_partly_settles_and_partly_becomes_advance(pool: PgPool) {
     assert_eq!(shop.balance("1100", Some(c)).await, dec!(0));
     assert!(assert_aging_matches_ledger(&shop).await.is_empty());
     app.assert_books_consistent().await;
+    app.assert_stock_value_booked().await;
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
@@ -184,4 +186,5 @@ async fn concurrent_uses_never_exceed_the_advance(pool: PgPool) {
     assert_eq!(refunded + applied + left, dec!(200));
     assert_aging_matches_ledger(&shop).await;
     app.assert_books_consistent().await;
+    app.assert_stock_value_booked().await;
 }

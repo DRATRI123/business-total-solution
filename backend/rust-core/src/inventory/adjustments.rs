@@ -120,12 +120,12 @@ async fn create_stock_adjustment(
         false => (MovementKind::Adjustment, "stock_adjustment"),
     };
     let src = stock::Source { kind, ref_type, ref_id: id, reason: Some(reason) };
-    let (mut gain, mut loss) = (Decimal::ZERO, Decimal::ZERO);
+    let (mut gain, mut loss, mut shortfall) = (Decimal::ZERO, Decimal::ZERO, Decimal::ZERO);
     for (variant_id, batch_id, quantity, unit_cost) in lines {
         let k = stock::StockKey { warehouse_id: b.warehouse_id, variant_id, batch_id };
         if quantity > Decimal::ZERO {
             let cost = unit_cost.unwrap_or(variants[&variant_id].purchase_price);
-            stock::receive(&mut tx, &s, k, quantity, cost, src).await?;
+            shortfall += stock::receive(&mut tx, &s, k, quantity, cost, src).await?;
             gain += round2(quantity * cost);
         } else {
             let out = stock::issue(&mut tx, &s, k, -quantity, src).await?;
@@ -147,6 +147,7 @@ async fn create_stock_adjustment(
     let entry =
         ledger::Entry { date, ref_type, ref_id: id, narration: format!("{title} {no}: {reason}"), lines };
     ledger::post(&mut tx, &s, entry).await?;
+    stock::post_shortfall_cost(&mut tx, &s, date, (id, &no), shortfall).await?;
     let details = json!({"number": no, "opening": b.opening, "reason": reason, "warehouse_id": b.warehouse_id,
         "lines": b.lines.len()});
     audit::record(&mut tx, &s, "stock.adjusted", "stock_adjustment", id, details).await?;

@@ -189,6 +189,7 @@ async fn opening_stock_and_adjustments_post_to_the_ledger(pool: PgPool) {
     other.fails("POST", "/stock/adjustments", Some(body), 404, "NOT_FOUND").await;
     assert_eq!(other.get("/stock").await["total"], 0);
     app.assert_books_consistent().await;
+    app.assert_stock_value_booked().await;
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
@@ -216,6 +217,7 @@ async fn stock_writes_happen_once_per_key(pool: PgPool) {
     assert_eq!((s1.as_u16(), s2.as_u16(), &v1), (201, 201, &v2));
     assert_eq!(f.on_hand(&f.main, &f.plain).await, dec!(7));
     f.app.assert_books_consistent().await;
+    f.app.assert_stock_value_booked().await;
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
@@ -285,6 +287,7 @@ async fn transfers_move_goods_with_their_cost(pool: PgPool) {
         .fails("POST", "/stock/transfers", Some(transfer(&f.main, &f.depot, one(&f.plain))), 403, "FORBIDDEN")
         .await;
     app.assert_books_consistent().await;
+    app.assert_stock_value_booked().await;
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
@@ -323,6 +326,7 @@ async fn opposite_transfers_do_not_deadlock_or_oversell(pool: PgPool) {
     }
     assert_eq!(f.on_hand(&f.main, &f.plain).await + f.on_hand(&f.depot, &f.plain).await, dec!(20));
     f.app.assert_books_consistent().await;
+    f.app.assert_stock_value_booked().await;
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
@@ -387,6 +391,7 @@ async fn a_batchless_shortfall_can_be_cleared(pool: PgPool) {
     f.app.post("/stock/adjustments", f.adjust(false, line("3"))).await;
     assert_eq!(f.on_hand(&f.main, &f.tracked).await, dec!(0));
     f.app.assert_books_consistent().await;
+    f.app.assert_stock_value_booked().await;
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
@@ -484,6 +489,7 @@ async fn purchase_order_received_in_parts(pool: PgPool) {
     let ledger = app.get(&format!("/suppliers/{}/ledger", f.supplier.as_str().unwrap())).await;
     assert_eq!(d(&ledger["closing_balance"]), -f.account("2000").await);
     app.assert_books_consistent().await;
+    app.assert_stock_value_booked().await;
 
     let other = TestApp::register(app.router.clone(), pool, "other@example.com").await;
     other.fails("GET", &po_path, None, 404, "NOT_FOUND").await;
@@ -540,6 +546,7 @@ async fn direct_receipts_and_order_rules(pool: PgPool) {
     let body = json!({"supplier_id": f.supplier, "warehouse_id": f.main, "expected_date": null, "notes": null, "items": []});
     app.fails("POST", "/purchase-orders", Some(body), 422, "VALIDATION_FAILED").await;
     app.assert_books_consistent().await;
+    app.assert_stock_value_booked().await;
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
@@ -566,6 +573,7 @@ async fn no_input_credit_from_unregistered_suppliers(pool: PgPool) {
         "items": [{"purchase_order_item_id": po["items"][0]["id"], "variant_id": variant, "quantity": "10", "unit_cost": "50"}]})).await;
     assert_eq!((&grn["cgst_total"], &grn["grand_total"]), (&json!("0"), &json!("500.00")));
     app.assert_books_consistent().await;
+    app.assert_stock_value_booked().await;
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
@@ -586,4 +594,36 @@ async fn a_used_warehouse_cannot_move_to_another_state(pool: PgPool) {
         )
         .await;
     f.app.fails("PUT", &format!("/warehouses/{id}"), Some(wh("27")), 409, "INVALID_STATE").await;
+}
+
+#[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
+async fn gst_paid_by_an_unregistered_business_is_part_of_the_cost(pool: PgPool) {
+    let f = fixture(pool).await;
+    let app = &f.app;
+    app.put(
+        "/organization",
+        json!({"name": "Small shop", "legal_name": null, "gstin": null, "state_code": "24",
+        "address": null, "phone": null, "email": null}),
+    )
+    .await;
+    let grn = app
+        .post(
+            "/goods-receipts",
+            json!({"supplier_id": f.supplier, "warehouse_id": f.main, "supplier_invoice_no": "9",
+                "supplier_invoice_date": "2026-01-01",
+                "items": [{"variant_id": f.plain, "quantity": "10", "unit_cost": "50"}]}),
+        )
+        .await;
+    assert_eq!(
+        (d(&grn["cgst_total"]), d(&grn["grand_total"])),
+        (dec!(30), dec!(560)),
+        "the supplier's bill as billed"
+    );
+    assert_eq!((f.account("1300").await, f.account("1301").await), (dec!(0), dec!(0)));
+    let stock = app.get(&format!("/stock?variant_id={}", f.plain.as_str().unwrap())).await;
+    assert_eq!(d(&stock["items"][0]["stock_value"]), dec!(560));
+    let gst = app.get("/reports/gst-summary").await;
+    assert_eq!(d(&gst["input_tax"]), dec!(0));
+    app.assert_books_consistent().await;
+    app.assert_stock_value_booked().await;
 }

@@ -8,6 +8,7 @@ use axum::{
 };
 use businessos_server::{AppState, app, auth::hash_password, config::Config, db::Db, kernel::validate};
 use http_body_util::BodyExt;
+use rust_decimal::Decimal;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
@@ -67,7 +68,7 @@ impl TestApp {
     }
 
     pub async fn register(router: Router, pool: PgPool, email: &str) -> Self {
-        let body = json!({"organization_name": "Test Pharma", "state_code": "24", "gstin": null,
+        let body = json!({"organization_name": "Test Pharma", "state_code": "24", "gstin": gstin("24"),
             "full_name": "Owner", "email": email, "password": PASSWORD});
         let req = Request::post("/api/v1/auth/register").header("content-type", "application/json");
         let (status, _, v) = send(&router, req.body(body.to_string().into()).unwrap()).await;
@@ -201,5 +202,20 @@ impl TestApp {
             let bad: i64 = sqlx::query_scalar(sql).fetch_one(&mut *tx).await.unwrap();
             assert_eq!(bad, 0, "{what}");
         }
+    }
+
+    /// The inventory account shows what the goods on hand cost.
+    pub async fn assert_stock_value_booked(&self) {
+        let mut tx = Db::new(self.pool.clone()).tenant(self.org).await.unwrap();
+        // Every movement rounds the average cost to four decimals and its posting to two.
+        let (account, value, tolerance): (Decimal, Decimal, Decimal) = sqlx::query_as(
+            "SELECT (SELECT coalesce(sum(l.debit-l.credit),0) FROM journal_lines l JOIN accounts a ON a.id=l.account_id WHERE a.code='1200'),
+                    (SELECT coalesce(sum(on_hand*avg_cost),0) FROM stock_balances),
+                    (SELECT count(*) * (0.01 + 0.00005 * coalesce(sum(abs(quantity)),0)) FROM stock_movements)",
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        assert!((account - value).abs() <= tolerance, "inventory account {account}, stock value {value}");
     }
 }

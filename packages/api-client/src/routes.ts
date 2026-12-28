@@ -177,6 +177,8 @@ export function createApi(http: HttpClient) {
         get<T.ReceivableAgingRow[]>("/reports/receivables-aging", undefined, signal),
       trialBalance: (asOf?: string, signal?: Signal) =>
         get<T.TrialBalance>("/accounting/trial-balance", { as_of: asOf }, signal),
+      closedPeriod: (signal?: Signal) => get<T.ClosedPeriod>("/accounting/closed-period", undefined, signal),
+      closePeriod: (body: T.ClosedPeriod) => put<T.ClosedPeriod>("/accounting/closed-period", body),
     },
 
     visits: {

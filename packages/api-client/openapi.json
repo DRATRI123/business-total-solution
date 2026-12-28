@@ -9,6 +9,67 @@
     "version": "1"
   },
   "paths": {
+    "/api/v1/accounting/closed-period": {
+      "get": {
+        "tags": ["accounting"],
+        "operationId": "get_closed_period",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClosedPeriod"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": ["accounting"],
+        "summary": "Closes the books up to a date: later postings into that period get 409 PERIOD_CLOSED. An earlier date or null\nopens them again. Every change is in the audit log.",
+        "operationId": "close_period",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClosedPeriod"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClosedPeriod"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/accounting/trial-balance": {
       "get": {
         "tags": ["accounting"],
@@ -2406,7 +2467,7 @@
     "/api/v1/reports/gst-summary": {
       "get": {
         "tags": ["reports"],
-        "summary": "Output tax by invoice and credit note date, input tax by the date goods were received.\nDefaults to the current month.",
+        "summary": "Output tax by invoice and credit note date, input tax claimed (as booked) by the date goods were received.\nDefaults to the current month.",
         "operationId": "get_gst_summary",
         "parameters": [
           {
@@ -3206,7 +3267,7 @@
     "/api/v1/sync/pull": {
       "get": {
         "tags": ["sync"],
-        "summary": "Master data changed since `cursor`, each record once per page in its current state.\n409 SYNC_RESET means the cursor is from before a database restore: drop it and pull from the start.",
+        "summary": "Master data changed since `cursor`, each record once per page in its current state.\n409 SYNC_RESET means the cursor is from before a database restore or a change of permissions: drop it and pull from the start.",
         "operationId": "pull_changes",
         "parameters": [
           {
@@ -4179,6 +4240,16 @@
           "phone",
           "whatsapp"
         ]
+      },
+      "ClosedPeriod": {
+        "type": "object",
+        "description": "Nothing can be booked on or before `closed_until`; null when no period is closed.",
+        "properties": {
+          "closed_until": {
+            "type": ["string", "null"],
+            "format": "date"
+          }
+        }
       },
       "CreateUserRequest": {
         "type": "object",

@@ -15,7 +15,7 @@ Statuses: BACKLOG, READY, IN_PROGRESS, BLOCKED, REVIEW, TESTING, COMPLETED. Only
 | D-01 | Docker, CI, backup/restore, dev script | 11 | | TESTING | images build; restore verified | 00 |
 | I-01 | Integration of M, S, W, K | 00 | M-01, S-01, W-01, K-01 | COMPLETED | browser runs workflows 1 and 2 on the real stack | 10 |
 | A-01 | Tauri app: MR + offline POS | 07 | O-01, S-01 | IN_PROGRESS | offline sale syncs to the server | 10 |
-| Q-01 | Independent QA and security review | 10 | I-01 | IN_PROGRESS | findings fixed or listed | 00 |
+| Q-01 | Independent QA and security review | 10 | I-01 | TESTING | findings fixed or listed | 00 |
 | N-01 | Schemes, debit notes, approval rules | 05 | I-01 | BACKLOG | | |
 | N-02 | Distributor and customer portals | 04, 03 | I-01 | BACKLOG | | |
 | N-03 | Ecommerce storefront and checkout | 04, 03 | N-02 | BACKLOG | | |

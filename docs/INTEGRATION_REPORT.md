@@ -18,6 +18,7 @@ Checks the orchestrator ran itself, with what they showed. CI has never run on G
 | Defect | Fix |
 |---|---|
 | OpenAPI listed enum values by Rust name, not the value sent | fixed in `text_enum!`, with a test |
+| GST charged by, and input credit booked for, a business without a GSTIN | decision 14, on server and offline |
 | Pull cursors silently skipped changes after a restore | database epoch and `SYNC_RESET` |
 | Devices missed customer balance changes | migration 0005 |
 | Input GST booked for unregistered suppliers | no GST on those purchases |

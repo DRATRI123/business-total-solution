@@ -8,6 +8,7 @@ use businessos_contracts::{
 };
 use businessos_domain::numbering::parse_document_no;
 use chrono::{NaiveDate, Utc};
+use serde_json::json;
 
 use super::{
     issue::{self, NewInvoice, SoldLine},
@@ -20,7 +21,7 @@ use crate::{
     sales::{
         pricing::{Customer, Trust, load_warehouse, price_lines},
         service::{self, NewOrder},
-        support::{check_instant, check_optional, totals},
+        support::{check_optional, check_posting_instant, totals},
     },
 };
 
@@ -67,7 +68,7 @@ pub(crate) async fn sell(tx: &mut Tx, s: &Session, input: &PosSaleInput) -> ApiR
     }
     v.finish()?;
     let sold_at = input.offline.as_ref().map_or_else(Utc::now, |b| b.billed_at);
-    check_instant("offline.billed_at", sold_at)?;
+    check_posting_instant(s, "offline.billed_at", sold_at)?;
     let date = local_date(tx, sold_at).await?;
     let till = match &input.offline {
         Some(bill) => Some(verify_bill(tx, bill, date).await?),
@@ -182,6 +183,12 @@ pub(crate) async fn sell(tx: &mut Tx, s: &Session, input: &PosSaleInput) -> ApiR
             refund: false,
         };
         record(tx, s, receipt).await?;
+    }
+    if let Some(bill) = input.offline.as_ref().filter(|_| !warnings.is_empty()) {
+        // The goods are gone, so the bill stands; whoever checks the audit log decides whether it was right.
+        let details =
+            json!({"invoice_no": bill.invoice_no, "device_id": bill.device_id, "differences": warnings});
+        audit::record(tx, s, "offline_bill.accepted_with_differences", "invoice", id, details).await?;
     }
     Ok(PosSaleResult { order_id: id, invoice: query::load(tx, id).await?, warnings })
 }

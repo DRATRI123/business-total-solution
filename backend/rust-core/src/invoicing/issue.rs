@@ -198,7 +198,7 @@ pub(crate) async fn invoice_order(tx: &mut Tx, s: &Session, order_id: Uuid) -> A
     // Moves the amount from "committed" to "outstanding": must not happen in the middle of a credit check.
     let customer = Customer::lock(tx, order.customer_id).await?;
     let warehouse = load_warehouse(tx, Some(order.warehouse_id)).await?;
-    warehouse.require_registered()?;
+    order.require_same_registration(&warehouse)?;
     let date = today(tx).await?;
     let expired: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM stock_reservations r JOIN batches b ON b.organization_id = r.organization_id AND b.id = r.batch_id

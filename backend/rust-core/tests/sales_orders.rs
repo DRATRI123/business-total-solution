@@ -103,7 +103,7 @@ async fn full_lifecycle_intra_state_with_batches(pool: PgPool) {
         ("2101", dec!(-63)),
         ("2102", dec!(0)),
         ("5000", dec!(530)),
-        ("1200", dec!(-530)),
+        ("1200", dec!(1610) - dec!(530)),
     ] {
         assert_eq!(shop.balance(account, None).await, want, "{account}");
     }
@@ -130,6 +130,7 @@ async fn full_lifecycle_intra_state_with_batches(pool: PgPool) {
     );
     assert_eq!(app.get("/invoices?payment_status=paid").await["total"], 0);
     app.assert_books_consistent().await;
+    app.assert_stock_value_booked().await;
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
@@ -152,6 +153,7 @@ async fn inter_state_tax_and_round_off(pool: PgPool) {
     assert_eq!(shop.balance("2102", None).await, dec!(-20.25));
     assert_eq!(shop.balance("4900", None).await, dec!(-0.02));
     shop.app.assert_books_consistent().await;
+    shop.app.assert_stock_value_booked().await;
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
@@ -198,6 +200,7 @@ async fn illegal_transitions_are_refused(pool: PgPool) {
     let ghost = Uuid::now_v7();
     app.fails("POST", &format!("/orders/{ghost}/approve"), Some(json!({})), 404, "NOT_FOUND").await;
     app.assert_books_consistent().await;
+    app.assert_stock_value_booked().await;
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
@@ -234,6 +237,7 @@ async fn credit_limit_holds_under_concurrent_approval(pool: PgPool) {
     app.fails("POST", &approve(o), Some(json!({"override_credit": true})), 409, "CUSTOMER_NOT_APPROVED")
         .await;
     app.assert_books_consistent().await;
+    app.assert_stock_value_booked().await;
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
@@ -260,11 +264,13 @@ async fn stock_is_reserved_and_released(pool: PgPool) {
     assert_eq!(shop.on_hand(a).await, (dec!(10), dec!(0)));
     app.post(&format!("/orders/{o2}/approve"), json!({})).await;
     app.assert_books_consistent().await;
+    app.assert_stock_value_booked().await;
 
     let inv = shop.invoiced(c, vec![line(a, "2"), line(a, "3")]).await;
     let q: Vec<_> = inv["items"].as_array().unwrap().iter().map(|l| d(&l["quantity"])).collect();
     assert_eq!(q, [dec!(2), dec!(3)]);
     app.assert_books_consistent().await;
+    app.assert_stock_value_booked().await;
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
@@ -283,6 +289,7 @@ async fn a_batch_that_expired_after_approval_is_not_invoiced(pool: PgPool) {
     assert_eq!(inv["items"][0]["batch_no"], "NEW");
     assert_eq!(shop.on_hand(a).await, (dec!(5), dec!(0)));
     shop.app.assert_books_consistent().await;
+    shop.app.assert_stock_value_booked().await;
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]

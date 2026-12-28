@@ -64,6 +64,7 @@ async fn partial_then_completing_return_nets_to_zero(pool: PgPool) {
     // The same line twice, one part unsellable.
     let n2 = app.post(&path, ret(&[(&items[1], "1.5", true), (&items[1], "2", false)])).await;
     app.assert_books_consistent().await;
+    app.assert_stock_value_booked().await;
     app.fails("POST", &path, Some(ret(&[(&items[1], "1.501", true)])), 422, "VALIDATION_FAILED").await;
     let n3 = app
         .post(&path, ret(&[(&items[2], "2", true), (&items[0], "2", true), (&items[1], "1.5", true)]))
@@ -97,6 +98,7 @@ async fn partial_then_completing_return_nets_to_zero(pool: PgPool) {
     )
     .await;
     app.assert_books_consistent().await;
+    app.assert_stock_value_booked().await;
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
@@ -120,6 +122,7 @@ async fn concurrent_returns_cannot_exceed_the_sale(pool: PgPool) {
     let mr = app.as_role("Medical Representative").await;
     mr.fails("POST", &path, Some(body), 403, "FORBIDDEN").await;
     app.assert_books_consistent().await;
+    app.assert_stock_value_booked().await;
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
@@ -138,6 +141,7 @@ async fn returning_paid_goods_leaves_an_advance(pool: PgPool) {
     // The advance extends what can be bought on credit.
     shop.approved(c, vec![line(a, "7")]).await;
     app.assert_books_consistent().await;
+    app.assert_stock_value_booked().await;
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
@@ -191,6 +195,7 @@ async fn receipts_settle_oldest_first_or_as_told(pool: PgPool) {
     assert_eq!(shop.balance("1100", Some(c)).await, dec!(600) - dec!(1380));
     assert_eq!(shop.balance("1010", None).await, dec!(1380));
     app.assert_books_consistent().await;
+    app.assert_stock_value_booked().await;
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
@@ -210,6 +215,7 @@ async fn concurrent_receipts_never_over_settle(pool: PgPool) {
     assert_eq!(d(&after["amount_settled"]), dec!(100));
     assert_eq!(shop.balance("1100", Some(c)).await, dec!(100) - dec!(160) - explicit);
     app.assert_books_consistent().await;
+    app.assert_stock_value_booked().await;
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
@@ -248,4 +254,5 @@ async fn supplier_payments_and_permissions(pool: PgPool) {
     assert_eq!(app.get("/payments?direction=out&method=cash&q=maker").await["total"], 1);
     assert_eq!(app.get(&format!("/payments?party_id={c}")).await["items"][0]["direction"], "in");
     app.assert_books_consistent().await;
+    app.assert_stock_value_booked().await;
 }

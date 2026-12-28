@@ -62,6 +62,7 @@ async fn the_warehouse_decides_the_registration(pool: PgPool) {
         (&own["gstin"], &json!("24"), &json!("Head office"))
     );
     app.assert_books_consistent().await;
+    app.assert_stock_value_booked().await;
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
@@ -80,4 +81,39 @@ async fn a_printed_bill_of_an_unregistered_warehouse_is_booked(pool: PgPool) {
     let seller = &r["invoice"]["seller"];
     assert_eq!((&seller["gstin"], &seller["state_code"]), (&Value::Null, &json!("27")));
     app.assert_books_consistent().await;
+    app.assert_stock_value_booked().await;
+}
+
+#[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
+async fn an_unregistered_seller_charges_no_gst(pool: PgPool) {
+    let shop = Shop::new(pool).await;
+    let app = &shop.app;
+    let plus_tax = shop.product("Tonic", "12", "100", false).await;
+    let incl_tax = shop.product("Balm", "18", "118", true).await;
+    shop.stock(plus_tax, None, "10", "50").await;
+    shop.stock(incl_tax, None, "10", "50").await;
+    let c = shop.customer("Medico", "24", None, 0).await;
+    let body = |gstin: Option<String>| {
+        json!({"name": "Shop", "legal_name": null, "gstin": gstin, "state_code": "24", "address": null,
+            "phone": null, "email": null})
+    };
+    let items = || vec![line(plus_tax, "1"), line(incl_tax, "1")];
+
+    app.put("/organization", body(None)).await;
+    let inv = shop.invoiced(c, items()).await;
+    let t = &inv["totals"];
+    assert_eq!(
+        (d(&t["taxable_total"]), d(&t["cgst_total"]), d(&t["grand_total"])),
+        (dec!(218), dec!(0), dec!(218))
+    );
+    assert_eq!(inv["seller"]["gstin"], Value::Null);
+
+    app.put("/organization", body(Some(common::gstin("24")))).await;
+    let t = shop.invoiced(c, items()).await["totals"].clone();
+    assert_eq!(
+        (d(&t["taxable_total"]), d(&t["cgst_total"]), d(&t["grand_total"])),
+        (dec!(200), dec!(15), dec!(230))
+    );
+    app.assert_books_consistent().await;
+    app.assert_stock_value_booked().await;
 }

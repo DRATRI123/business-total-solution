@@ -1,10 +1,15 @@
 //! Seeds an organization through SQL and the stock kernel, so these tests need no master data routes.
 #![allow(dead_code)]
 use businessos_contracts::inventory::MovementKind;
+use businessos_domain::gst::round2;
 use businessos_server::{
     auth::Session,
     db::{Db, Tx},
-    kernel::stock::{self, Source, StockKey},
+    kernel::{
+        ledger::{Account, Entry, credit, debit, post},
+        stock::{self, Source, StockKey},
+        today,
+    },
 };
 use rust_decimal::Decimal;
 use serde_json::{Value, json};
@@ -68,11 +73,24 @@ impl Shop {
                 .bind(batch_id).bind(self.app.org).bind(variant).bind(no).bind(expiry).execute(&mut *tx).await.unwrap();
         }
         let key = StockKey { warehouse_id: self.warehouse, variant_id: variant, batch_id };
-        let src =
-            Source { kind: MovementKind::Opening, ref_type: "test", ref_id: Uuid::now_v7(), reason: None };
-        stock::receive(&mut tx, &self.s, key, qty.parse().unwrap(), cost.parse().unwrap(), src)
-            .await
-            .unwrap();
+        let src = Source {
+            kind: MovementKind::Opening,
+            ref_type: "opening_stock",
+            ref_id: Uuid::now_v7(),
+            reason: None,
+        };
+        let (qty, cost): (Decimal, Decimal) = (qty.parse().unwrap(), cost.parse().unwrap());
+        let shortfall = stock::receive(&mut tx, &self.s, key, qty, cost, src).await.unwrap();
+        assert!(shortfall.is_zero());
+        let value = round2(qty * cost);
+        let entry = Entry {
+            date: today(&mut tx).await.unwrap(),
+            ref_type: src.ref_type,
+            ref_id: src.ref_id,
+            narration: "Opening stock".into(),
+            lines: vec![debit(Account::Inventory, value), credit(Account::OpeningEquity, value)],
+        };
+        post(&mut tx, &self.s, entry).await.unwrap();
         tx.commit().await.unwrap();
     }
     pub async fn customer(&self, name: &str, state: &str, limit: Option<&str>, days: i32) -> Uuid {

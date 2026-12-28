@@ -68,6 +68,7 @@ async fn create_stock_transfer(
     let src = |kind| stock::Source { kind, ref_type: "stock_transfer", ref_id: id, reason: notes.as_deref() };
     let mut lines: Vec<_> = b.lines.iter().collect();
     lines.sort_by_key(|l| (l.variant_id, l.batch_id));
+    let mut shortfall = Decimal::ZERO;
     for l in lines {
         let key =
             |warehouse_id| stock::StockKey { warehouse_id, variant_id: l.variant_id, batch_id: l.batch_id };
@@ -75,7 +76,8 @@ async fn create_stock_transfer(
             stock::issue(&mut tx, &s, key(b.from_warehouse_id), l.quantity, src(MovementKind::TransferOut))
                 .await?;
         let to = key(b.to_warehouse_id);
-        stock::receive(&mut tx, &s, to, l.quantity, out.unit_cost, src(MovementKind::TransferIn)).await?;
+        shortfall +=
+            stock::receive(&mut tx, &s, to, l.quantity, out.unit_cost, src(MovementKind::TransferIn)).await?;
     }
     let date = today(&mut tx).await?;
     let no = numbering::next(&mut tx, s.org_id, "TRF", date).await?;
@@ -92,6 +94,7 @@ async fn create_stock_transfer(
     .bind(s.user_id)
     .execute(&mut *tx)
     .await?;
+    stock::post_shortfall_cost(&mut tx, &s, date, (id, &no), shortfall).await?;
     let details =
         json!({"number": no, "from": b.from_warehouse_id, "to": b.to_warehouse_id, "lines": b.lines.len()});
     audit::record(&mut tx, &s, "stock.transferred", "stock_transfer", id, details).await?;

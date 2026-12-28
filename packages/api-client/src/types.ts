@@ -98,6 +98,7 @@ export type CustomerAdvance = S["CustomerAdvance"];
 export type ApplyAdvanceRequest = S["ApplyAdvanceRequest"];
 export type ApplyAdvanceResult = S["ApplyAdvanceResult"];
 export type TrialBalance = S["TrialBalance"];
+export type ClosedPeriod = S["ClosedPeriod"];
 export type DashboardSummary = S["DashboardSummary"];
 export type SalesPoint = S["SalesPoint"];
 export type GstSummary = S["GstSummary"];

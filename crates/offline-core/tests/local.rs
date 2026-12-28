@@ -354,3 +354,16 @@ async fn new_customers_are_validated_like_on_the_server() {
     let Draft::Customer(c) = ok.unwrap().draft else { panic!() };
     assert_eq!((c.customer.gstin.as_deref(), c.customer.email), (Some("27AAPFU0939F1ZV"), None));
 }
+
+#[tokio::test]
+async fn an_unregistered_seller_charges_no_gst() {
+    let (server, dir) = (Server::start().await, tempfile::tempdir().unwrap());
+    let app = App::ready(&server, dir.path().into()).await;
+    let mut me = app.store.profile().unwrap().unwrap();
+    me.organization.gstin = None;
+    app.store.save_profile(&me).unwrap();
+    let Draft::PosSale(s) = app.sell(PARA, dec!(1)).draft else { panic!() };
+    assert_eq!(s.items[0].gst_rate, Some(dec!(0)));
+    let q = app.store.quote(&order(ASHA, vec![item(PARA, dec!(1)), item(VITAMIN, dec!(1))])).unwrap();
+    assert_eq!((q.totals.cgst_total, q.totals.igst_total), (dec!(0), dec!(0)));
+}

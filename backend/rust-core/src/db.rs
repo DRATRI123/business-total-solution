@@ -1,4 +1,7 @@
-use sqlx::{PgPool, Postgres, Transaction, postgres::PgPoolOptions};
+use sqlx::{
+    PgPool, Postgres, Transaction,
+    postgres::{PgConnectOptions, PgPoolOptions},
+};
 use uuid::Uuid;
 
 use crate::error::ApiResult;
@@ -16,7 +19,9 @@ impl Db {
     }
 
     pub async fn connect(url: &str, max: u32) -> anyhow::Result<Self> {
-        Ok(Self(PgPoolOptions::new().max_connections(max).connect(url).await?))
+        // A cached generic plan cannot drop our optional filters ("$1 IS NULL OR ..."), which makes lists several times slower.
+        let options = url.parse::<PgConnectOptions>()?.options([("plan_cache_mode", "force_custom_plan")]);
+        Ok(Self(PgPoolOptions::new().max_connections(max).connect_with(options).await?))
     }
 
     pub fn pool(&self) -> &PgPool {
@@ -36,10 +41,13 @@ impl Db {
     /// The only way to touch tenant data: every query inside sees just this organization.
     pub async fn tenant(&self, org: Uuid) -> ApiResult<Tx> {
         let mut tx = self.0.begin().await?;
-        sqlx::query("SELECT set_config('app.org_id', $1, true), set_config('lock_timeout', '10s', true)")
-            .bind(org.to_string())
-            .execute(&mut *tx)
-            .await?;
+        sqlx::query(
+            "SELECT set_config('app.org_id', $1, true), set_config('lock_timeout', '10s', true),
+                    set_config('statement_timeout', '60s', true)",
+        )
+        .bind(org.to_string())
+        .execute(&mut *tx)
+        .await?;
         Ok(tx)
     }
 

@@ -79,7 +79,12 @@ function OrganizationForm({ org }: { org: Organization }) {
         <FormGrid>
           <TextField name="name" label="Business name" required />
           <TextField name="legal_name" label="Legal name" hint="Printed on invoices when it differs." />
-          <TextField name="gstin" label="GSTIN" hint="Blank if you are not registered." autoCapitalize="characters" />
+          <TextField
+            name="gstin"
+            label="GSTIN"
+            hint="Blank if you are not registered: invoices then carry no GST."
+            autoCapitalize="characters"
+          />
           <StateField />
           <TextAreaField name="address" label="Address" className="sm:col-span-2" />
           <TextField name="phone" label="Phone" type="tel" />
