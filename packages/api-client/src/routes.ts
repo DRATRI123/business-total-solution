@@ -98,6 +98,9 @@ export function createApi(http: HttpClient) {
       update: (id: string, body: T.CustomerInput) => put<T.Customer>(`/customers/${id}`, body),
       ledger: (id: string, query: DateRange, signal?: Signal) =>
         get<T.PartyLedger>(`/customers/${id}/ledger`, query, signal),
+      advance: (id: string, signal?: Signal) => get<T.CustomerAdvance>(`/customers/${id}/advance`, undefined, signal),
+      applyAdvance: (id: string, body: T.ApplyAdvanceRequest, key: string) =>
+        post<T.ApplyAdvanceResult>(`/customers/${id}/apply-advance`, body, key),
     },
     suppliers: {
       list: (query: ListParams & { status?: string }, signal?: Signal) =>
@@ -184,6 +187,7 @@ export function createApi(http: HttpClient) {
     sync: {
       devices: (signal?: Signal) => get<T.Device[]>("/sync/devices", undefined, signal),
       registerDevice: (body: T.DeviceInput) => post<T.Device>("/sync/devices", body),
+      updateDevice: (id: string, body: T.DeviceUpdate) => put<T.Device>(`/sync/devices/${id}`, body),
       push: (body: T.PushRequest) => post<T.PushResponse>("/sync/push", body),
       pull: (query: { cursor?: string; limit?: number }, signal?: Signal) =>
         get<T.PullResponse>("/sync/pull", query, signal),

@@ -223,6 +223,43 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/customers/{id}/advance": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Receipts and credit notes of this customer that are not used yet. */
+    get: operations["get_customer_advance"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/customers/{id}/apply-advance": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Settles open invoices with the customer's advance. Nothing is posted: both sides are Receivable.
+     *     Needs an `Idempotency-Key`.
+     */
+    post: operations["apply_customer_advance"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/customers/{id}/ledger": {
     parameters: {
       query?: never;
@@ -469,7 +506,10 @@ export interface paths {
     /** Newest first. */
     get: operations["list_payments"];
     put?: never;
-    /** Customer receipt or supplier payment. Idempotent by body `id`, else by the `Idempotency-Key` header. */
+    /**
+     * Customer receipt, supplier payment or refund of a customer's advance.
+     *     Idempotent by body `id`, else by the `Idempotency-Key` header.
+     */
     post: operations["create_payment"];
     delete?: never;
     options?: never;
@@ -680,8 +720,9 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * Unsettled invoices by days past due, largest debtor first. Advances that have not been
-     *     allocated to an invoice are not deducted.
+     * Unsettled invoices by days past due, largest debtor first. An advance that is not applied yet is
+     *     deducted from `current` and `total`, which can turn negative, so the totals add up to the
+     *     Receivable account.
      */
     get: operations["get_receivables_aging"];
     put?: never;
@@ -789,7 +830,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Moves goods, with their cost, between two warehouses. Needs an `Idempotency-Key`. */
+    /** Moves goods, with their cost, between two warehouses of the same state. Needs an `Idempotency-Key`. */
     post: operations["create_stock_transfer"];
     delete?: never;
     options?: never;
@@ -859,6 +900,23 @@ export interface paths {
     put?: never;
     /** Registers an offline till and assigns its invoice series. Send an `Idempotency-Key` to retry safely. */
     post: operations["register_device"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/sync/devices/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Renames, moves or deactivates a till. Bills of a deactivated till are refused until it is active again. */
+    put: operations["update_device"];
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -1104,6 +1162,14 @@ export interface components {
       /** Format: uuid */
       invoice_id: string;
     };
+    /** @description null = oldest invoices first. */
+    ApplyAdvanceRequest: {
+      allocations?: components["schemas"]["AllocationInput"][] | null;
+    };
+    ApplyAdvanceResult: {
+      applied: string;
+      available: string;
+    };
     ApproveOrderRequest: {
       /** @description Needs `orders.override_credit`. */
       override_credit?: boolean;
@@ -1221,6 +1287,9 @@ export interface components {
       invoice_id: string;
       invoice_no: string;
       reason: string;
+      round_off: string;
+      /** @description Taken off the invoice; the rest became customer advance. */
+      settled_on_invoice: string;
       sgst_total: string;
       taxable_total: string;
     };
@@ -1256,6 +1325,12 @@ export interface components {
       /** Format: int32 */
       version: number;
       whatsapp_opt_in: boolean;
+    };
+    /** @description Receipts on account and credit-note remainders not used yet. */
+    CustomerAdvance: {
+      available: string;
+      /** Format: uuid */
+      customer_id: string;
     };
     CustomerInput: {
       billing_address?: string | null;
@@ -1335,6 +1410,12 @@ export interface components {
       warehouse_id?: string | null;
     };
     DeviceInput: {
+      name: string;
+      /** Format: uuid */
+      warehouse_id?: string | null;
+    };
+    DeviceUpdate: {
+      is_active: boolean;
       name: string;
       /** Format: uuid */
       warehouse_id?: string | null;
@@ -1663,6 +1744,8 @@ export interface components {
     OrderItemInput: {
       /** @description Any discount above zero needs `orders.override_price` (POS: `pos.sell`). */
       discount_percent?: string;
+      /** @description Rate printed on an offline bill; only read together with `offline`. */
+      gst_rate?: string | null;
       /** @description Tax treatment of `unit_price`; only read when `unit_price` is given. */
       price_includes_tax?: boolean | null;
       quantity: string;
@@ -1777,6 +1860,9 @@ export interface components {
         invoice_id: string;
         invoice_no: string;
         reason: string;
+        round_off: string;
+        /** @description Taken off the invoice; the rest became customer advance. */
+        settled_on_invoice: string;
         sgst_total: string;
         taxable_total: string;
       }[];
@@ -1908,6 +1994,7 @@ export interface components {
     };
     Page_Payment: {
       items: {
+        /** @description Used so far: invoices plus refunds. */
         allocated: string;
         amount: string;
         created_by_name: string;
@@ -2157,6 +2244,7 @@ export interface components {
     /** @enum {string} */
     PartyStatus: "pending" | "approved" | "blocked";
     Payment: {
+      /** @description Used so far: invoices plus refunds. */
       allocated: string;
       amount: string;
       created_by_name: string;
@@ -2179,7 +2267,7 @@ export interface components {
       /** @description Receipts only. null = settle oldest invoices first; [] = keep on account. */
       allocations?: components["schemas"]["AllocationInput"][] | null;
       amount: string;
-      /** @description in = customer receipt, out = supplier payment. */
+      /** @description in = customer receipt, out = supplier payment or customer refund (by the party's kind). */
       direction: components["schemas"]["PaymentDirection"];
       /** Format: uuid */
       id?: string | null;
@@ -2740,6 +2828,8 @@ export interface components {
     Warehouse: {
       address?: string | null;
       code: string;
+      /** @description GST registration for this state; required to sell from a state other than the organization's. */
+      gstin?: string | null;
       /** Format: uuid */
       id: string;
       is_active: boolean;
@@ -2750,6 +2840,8 @@ export interface components {
     WarehouseInput: {
       address?: string | null;
       code: string;
+      /** @description GST registration for this state; required to sell from a state other than the organization's. */
+      gstin?: string | null;
       is_active: boolean;
       is_default: boolean;
       name: string;
@@ -3238,6 +3330,70 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Customer"];
+        };
+      };
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorBody"];
+        };
+      };
+    };
+  };
+  get_customer_advance: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CustomerAdvance"];
+        };
+      };
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorBody"];
+        };
+      };
+    };
+  };
+  apply_customer_advance: {
+    parameters: {
+      query?: never;
+      header: {
+        "Idempotency-Key": string;
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ApplyAdvanceRequest"];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ApplyAdvanceResult"];
         };
       };
       "4XX": {
@@ -4809,6 +4965,39 @@ export interface operations {
     };
     responses: {
       201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Device"];
+        };
+      };
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorBody"];
+        };
+      };
+    };
+  };
+  update_device: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DeviceUpdate"];
+      };
+    };
+    responses: {
+      200: {
         headers: {
           [name: string]: unknown;
         };

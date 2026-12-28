@@ -1,15 +1,17 @@
-import type { RejectedMutation } from "@businessos/api-client";
+import { useWatch } from "react-hook-form";
+import { Pencil } from "lucide-react";
+import type { Device, RejectedMutation } from "@businessos/api-client";
 import { formatDateTime, inr } from "@businessos/format";
-import { Badge, Button, DataTable, Dialog, DialogActions, EmptyState, Facts } from "@businessos/ui";
+import { Badge, Button, DataTable, Dialog, DialogActions, EmptyState, Facts, IconButton, Notice } from "@businessos/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { z } from "zod";
 import { api, sentence } from "../lib/api";
-import { ApiFormView, SubmitButton, TextAreaField, useApiForm } from "../lib/forms";
+import { ApiFormView, SubmitButton, TextAreaField, useApiForm, CheckField, SelectField, TextField } from "../lib/forms";
 import { useListState } from "../lib/hooks";
 import { MUTATIONS } from "../lib/labels";
 import { AppPage, Filters, PagedTable, Two } from "../lib/list";
-import { useWarehouses } from "../lib/pickers";
+import { useWarehouses, idOptions } from "../lib/pickers";
 import * as s from "../lib/schema";
 import { useCan, useTimezone } from "../lib/session-store";
 import { Json } from "./settings";
@@ -120,6 +122,8 @@ function Resolve({ mutation: m, onDone }: { mutation: RejectedMutation; onDone: 
 }
 
 function Tills() {
+  const can = useCan();
+  const [editing, setEditing] = useState<Device | null>(null);
   const devices = useQuery({ queryKey: ["devices"], queryFn: ({ signal }) => api.sync.devices(signal) });
   const warehouses = useWarehouses();
   return (
@@ -145,14 +149,73 @@ function Tills() {
             from: "sm",
             cell: (d) => warehouses.data?.find((w) => w.id === d.warehouse_id)?.name ?? "Default",
           },
-          { id: "serial", header: "Last bill", align: "right", from: "sm", cell: (d) => d.last_invoice_serial || null },
+          {
+            id: "serial",
+            header: "Last bill",
+            align: "right",
+            from: "sm",
+            cell: (d) =>
+              d.last_invoice_serial
+                ? `${d.code}/${d.fiscal_year}/${String(d.last_invoice_serial).padStart(6, "0")}`
+                : null,
+          },
           {
             id: "status",
             header: "Status",
             cell: (d) => <Badge tone={d.is_active ? "ok" : "neutral"}>{d.is_active ? "Active" : "Inactive"}</Badge>,
           },
+          {
+            id: "edit",
+            header: <span className="sr-only">Actions</span>,
+            align: "right",
+            cell: (d) =>
+              can("sync.manage") && (
+                <IconButton label={`Edit ${d.name}`} icon={Pencil} className="-my-1.5" onClick={() => setEditing(d)} />
+              ),
+          },
         ]}
       />
+      <Dialog
+        open={editing !== null}
+        onOpenChange={(o) => !o && setEditing(null)}
+        title={`Till ${editing?.code ?? ""}`}
+      >
+        {editing && <TillForm device={editing} onDone={() => setEditing(null)} />}
+      </Dialog>
     </section>
+  );
+}
+
+function TillForm({ device: d, onDone }: { device: Device; onDone: () => void }) {
+  const warehouses = useWarehouses();
+  const state = useApiForm({
+    schema: z.object({ name: s.text(100), warehouse_id: s.optionalId, is_active: z.boolean() }),
+    defaults: { name: d.name, warehouse_id: d.warehouse_id ?? "", is_active: d.is_active },
+    submit: (v) => api.sync.updateDevice(d.id, v),
+    success: "Till saved",
+    onDone,
+  });
+  const active = useWatch({ control: state.form.control, name: "is_active" });
+  return (
+    <ApiFormView state={state}>
+      <TextField name="name" label="Name" required autoFocus />
+      <SelectField
+        name="warehouse_id"
+        label="Sells from"
+        options={[
+          ["", "Default warehouse"],
+          ...idOptions(warehouses.data?.filter((w) => w.is_active || w.id === d.warehouse_id)),
+        ]}
+      />
+      <CheckField name="is_active" label="Active" />
+      {d.is_active && !active && (
+        <Notice tone="wait">
+          Bills this till made offline and has not sent yet will be refused until it is active again.
+        </Notice>
+      )}
+      <DialogActions>
+        <SubmitButton state={state}>Save till</SubmitButton>
+      </DialogActions>
+    </ApiFormView>
   );
 }

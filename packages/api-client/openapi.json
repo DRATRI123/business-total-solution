@@ -706,6 +706,100 @@
         }
       }
     },
+    "/api/v1/customers/{id}/advance": {
+      "get": {
+        "tags": ["finance"],
+        "summary": "Receipts and credit notes of this customer that are not used yet.",
+        "operationId": "get_customer_advance",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerAdvance"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/customers/{id}/apply-advance": {
+      "post": {
+        "tags": ["finance"],
+        "summary": "Settles open invoices with the customer's advance. Nothing is posted: both sides are Receivable.\nNeeds an `Idempotency-Key`.",
+        "operationId": "apply_customer_advance",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyAdvanceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplyAdvanceResult"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/customers/{id}/ledger": {
       "get": {
         "tags": ["parties"],
@@ -1608,7 +1702,7 @@
       },
       "post": {
         "tags": ["finance"],
-        "summary": "Customer receipt or supplier payment. Idempotent by body `id`, else by the `Idempotency-Key` header.",
+        "summary": "Customer receipt, supplier payment or refund of a customer's advance.\nIdempotent by body `id`, else by the `Idempotency-Key` header.",
         "operationId": "create_payment",
         "requestBody": {
           "content": {
@@ -2361,7 +2455,7 @@
     "/api/v1/reports/receivables-aging": {
       "get": {
         "tags": ["reports"],
-        "summary": "Unsettled invoices by days past due, largest debtor first. Advances that have not been\nallocated to an invoice are not deducted.",
+        "summary": "Unsettled invoices by days past due, largest debtor first. An advance that is not applied yet is\ndeducted from `current` and `total`, which can turn negative, so the totals add up to the\nReceivable account.",
         "operationId": "get_receivables_aging",
         "responses": {
           "200": {
@@ -2723,7 +2817,7 @@
     "/api/v1/stock/transfers": {
       "post": {
         "tags": ["inventory"],
-        "summary": "Moves goods, with their cost, between two warehouses. Needs an `Idempotency-Key`.",
+        "summary": "Moves goods, with their cost, between two warehouses of the same state. Needs an `Idempotency-Key`.",
         "operationId": "create_stock_transfer",
         "parameters": [
           {
@@ -3041,6 +3135,54 @@
         },
         "responses": {
           "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Device"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sync/devices/{id}": {
+      "put": {
+        "tags": ["sync"],
+        "summary": "Renames, moves or deactivates a till. Bills of a deactivated till are refused until it is active again.",
+        "operationId": "update_device",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
             "content": {
               "application/json": {
                 "schema": {
@@ -3806,6 +3948,30 @@
           }
         }
       },
+      "ApplyAdvanceRequest": {
+        "type": "object",
+        "description": "null = oldest invoices first.",
+        "properties": {
+          "allocations": {
+            "type": ["array", "null"],
+            "items": {
+              "$ref": "#/components/schemas/AllocationInput"
+            }
+          }
+        }
+      },
+      "ApplyAdvanceResult": {
+        "type": "object",
+        "required": ["applied", "available"],
+        "properties": {
+          "applied": {
+            "type": "string"
+          },
+          "available": {
+            "type": "string"
+          }
+        }
+      },
       "ApproveOrderRequest": {
         "type": "object",
         "properties": {
@@ -4064,7 +4230,9 @@
           "cgst_total",
           "sgst_total",
           "igst_total",
+          "round_off",
           "grand_total",
+          "settled_on_invoice",
           "created_at"
         ],
         "properties": {
@@ -4104,6 +4272,13 @@
           },
           "reason": {
             "type": "string"
+          },
+          "round_off": {
+            "type": "string"
+          },
+          "settled_on_invoice": {
+            "type": "string",
+            "description": "Taken off the invoice; the rest became customer advance."
           },
           "sgst_total": {
             "type": "string"
@@ -4207,6 +4382,20 @@
           },
           "whatsapp_opt_in": {
             "type": "boolean"
+          }
+        }
+      },
+      "CustomerAdvance": {
+        "type": "object",
+        "description": "Receipts on account and credit-note remainders not used yet.",
+        "required": ["customer_id", "available"],
+        "properties": {
+          "available": {
+            "type": "string"
+          },
+          "customer_id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -4422,6 +4611,22 @@
         "type": "object",
         "required": ["name"],
         "properties": {
+          "name": {
+            "type": "string"
+          },
+          "warehouse_id": {
+            "type": ["string", "null"],
+            "format": "uuid"
+          }
+        }
+      },
+      "DeviceUpdate": {
+        "type": "object",
+        "required": ["name", "is_active"],
+        "properties": {
+          "is_active": {
+            "type": "boolean"
+          },
           "name": {
             "type": "string"
           },
@@ -5327,6 +5532,10 @@
             "type": "string",
             "description": "Any discount above zero needs `orders.override_price` (POS: `pos.sell`)."
           },
+          "gst_rate": {
+            "type": ["string", "null"],
+            "description": "Rate printed on an offline bill; only read together with `offline`."
+          },
           "price_includes_tax": {
             "type": ["boolean", "null"],
             "description": "Tax treatment of `unit_price`; only read when `unit_price` is given."
@@ -5621,7 +5830,9 @@
                 "cgst_total",
                 "sgst_total",
                 "igst_total",
+                "round_off",
                 "grand_total",
+                "settled_on_invoice",
                 "created_at"
               ],
               "properties": {
@@ -5661,6 +5872,13 @@
                 },
                 "reason": {
                   "type": "string"
+                },
+                "round_off": {
+                  "type": "string"
+                },
+                "settled_on_invoice": {
+                  "type": "string",
+                  "description": "Taken off the invoice; the rest became customer advance."
                 },
                 "sgst_total": {
                   "type": "string"
@@ -6058,7 +6276,8 @@
               ],
               "properties": {
                 "allocated": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "Used so far: invoices plus refunds."
                 },
                 "amount": {
                   "type": "string"
@@ -6767,7 +6986,8 @@
         ],
         "properties": {
           "allocated": {
-            "type": "string"
+            "type": "string",
+            "description": "Used so far: invoices plus refunds."
           },
           "amount": {
             "type": "string"
@@ -6827,7 +7047,7 @@
           },
           "direction": {
             "$ref": "#/components/schemas/PaymentDirection",
-            "description": "in = customer receipt, out = supplier payment."
+            "description": "in = customer receipt, out = supplier payment or customer refund (by the party's kind)."
           },
           "id": {
             "type": ["string", "null"],
@@ -8435,6 +8655,10 @@
           "code": {
             "type": "string"
           },
+          "gstin": {
+            "type": ["string", "null"],
+            "description": "GST registration for this state; required to sell from a state other than the organization's."
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -8462,6 +8686,10 @@
           },
           "code": {
             "type": "string"
+          },
+          "gstin": {
+            "type": ["string", "null"],
+            "description": "GST registration for this state; required to sell from a state other than the organization's."
           },
           "is_active": {
             "type": "boolean"

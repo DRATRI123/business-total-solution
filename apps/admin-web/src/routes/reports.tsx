@@ -8,7 +8,7 @@ import { useState } from "react";
 import { Navigate } from "react-router";
 import { api } from "../lib/api";
 import { humanize } from "../lib/labels";
-import { AppPage, RangePicker, SectionNav, TextLink, useRange } from "../lib/list";
+import { AppPage, RangePicker, SectionNav, TextLink, useRange, Two } from "../lib/list";
 import { useCan, useTimezone } from "../lib/session-store";
 
 export function ReportsPage() {
@@ -149,8 +149,10 @@ export function AgingPage() {
       <ReportsNav />
       {all.length > 0 && (
         <Panel className="mb-5">
-          <p className="text-ink-2">Customers owe you</p>
-          <p className="figure-type mt-0.5 mb-4 text-3xl">{inr(total("total", all))}</p>
+          <p className="text-ink-2">
+            {isNegative(total("total", all)) ? "Customers have paid ahead" : "Customers owe you"}
+          </p>
+          <p className="figure-type mt-0.5 mb-4 text-3xl">{inr(total("total", all).replace("-", ""))}</p>
           <SegmentedBar parts={AGES.map(([k, label]) => ({ label, value: total(k, all) }))} />
         </Panel>
       )}
@@ -201,7 +203,9 @@ export function AgingPage() {
             id: "total",
             header: "Total",
             align: "right",
-            cell: (r) => <span className="font-[600]">{inr(r.total)}</span>,
+            cell: (r) => (
+              <Two top={<span className="font-[600]">{inr(r.total)}</span>} sub={isNegative(r.total) && "paid ahead"} />
+            ),
             footer: inr(total("total")),
           },
         ]}

@@ -1,3 +1,4 @@
+import { useWatch } from "react-hook-form";
 import type { Warehouse } from "@businessos/api-client";
 import {
   daysBetween,
@@ -23,7 +24,7 @@ import { MOVEMENTS, options } from "../lib/labels";
 import { AppPage, FilterSelect, Filters, PagedTable, SectionNav, TextLink, Two } from "../lib/list";
 import { StateField, VariantPicker, idOptions, useWarehouses } from "../lib/pickers";
 import * as s from "../lib/schema";
-import { useCan, useTimezone } from "../lib/session-store";
+import { useCan, useTimezone, useMe } from "../lib/session-store";
 
 function StockNav() {
   return (
@@ -290,6 +291,7 @@ export function MovementsPage() {
 
 export function WarehousesPage() {
   const can = useCan();
+  const { organization } = useMe();
   const warehouses = useWarehouses();
   const [editing, setEditing] = useState<Warehouse | "new" | null>(null);
   return (
@@ -317,7 +319,21 @@ export function WarehousesPage() {
             header: "Warehouse",
             cell: (w) => <Two top={<TextLink to={`/stock?warehouse_id=${w.id}`}>{w.name}</TextLink>} sub={w.code} />,
           },
-          { id: "state", header: "State", cell: (w) => stateLabel(w.state_code) },
+          {
+            id: "state",
+            header: "State",
+            cell: (w) => (
+              <Two
+                top={stateLabel(w.state_code)}
+                sub={
+                  w.gstin ??
+                  (w.state_code !== organization.state_code && (
+                    <span className="font-[560] text-wait-ink">Needs its GSTIN before you can sell from it</span>
+                  ))
+                }
+              />
+            ),
+          },
           {
             id: "address",
             header: "Address",
@@ -360,15 +376,26 @@ export function WarehousesPage() {
 
 function WarehouseForm({ warehouse, onDone }: { warehouse?: Warehouse; onDone: () => void }) {
   const state = useApiForm({
-    schema: z.object({
-      code: s.text(20),
-      name: s.text(100),
-      state_code: s.stateCode,
-      address: s.optionalText(1000),
-      is_default: z.boolean(),
-      is_active: z.boolean(),
-    }),
+    schema: z
+      .object({
+        code: s.text(20),
+        name: s.text(100),
+        state_code: s.stateCode,
+        gstin: s.optionalGstin,
+        address: s.optionalText(1000),
+        is_default: z.boolean(),
+        is_active: z.boolean(),
+      })
+      .superRefine((v, ctx) => {
+        if (v.gstin && v.state_code && v.gstin.slice(0, 2) !== v.state_code)
+          ctx.addIssue({
+            code: "custom",
+            path: ["gstin"],
+            message: `Must start with the state's code, ${v.state_code}`,
+          });
+      }),
     defaults: {
+      gstin: warehouse?.gstin ?? "",
       code: warehouse?.code ?? "",
       name: warehouse?.name ?? "",
       state_code: warehouse?.state_code ?? "",
@@ -380,11 +407,23 @@ function WarehouseForm({ warehouse, onDone }: { warehouse?: Warehouse; onDone: (
     success: warehouse ? "Warehouse saved" : "Warehouse created",
     onDone,
   });
+  const { organization } = useMe();
+  const state_code = useWatch({ control: state.form.control, name: "state_code" });
   return (
     <ApiFormView state={state}>
       <TextField name="name" label="Name" required autoFocus />
       <TextField name="code" label="Code" required hint="A short name, such as MAIN or SRT." />
       <StateField />
+      <TextField
+        name="gstin"
+        label="GSTIN"
+        autoCapitalize="characters"
+        hint={
+          state_code && state_code !== organization.state_code
+            ? "Needed before you can sell from here, because the state is not your business's."
+            : "Only if this warehouse has a registration of its own."
+        }
+      />
       <TextAreaField name="address" label="Address" />
       <CheckField
         name="is_default"

@@ -1,4 +1,4 @@
-import type { Customer, PartyLedger, Supplier } from "@businessos/api-client";
+import { ApiError, type Customer, type PartyLedger, type Supplier } from "@businessos/api-client";
 import { downloadCsv, formatDate, inr, isNegative, isZero, stateLabel, plain } from "@businessos/format";
 import {
   Button,
@@ -19,7 +19,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { Download } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams, Navigate } from "react-router";
 import { z } from "zod";
 import { api, errorMessage, refreshAll } from "../lib/api";
 import {
@@ -50,6 +50,7 @@ import {
 import { StateField, treeOptions, usePriceLists, useTerritories } from "../lib/pickers";
 import * as s from "../lib/schema";
 import { useCan } from "../lib/session-store";
+import { ApplyAdvanceDialog, useAdvance } from "./advance";
 import { PaymentDialog } from "./payment-dialog";
 
 const Balance = ({ value, kind }: { value: string; kind: "customer" | "supplier" }) =>
@@ -278,8 +279,9 @@ export function CustomerPage() {
   const can = useCan();
   const [params, setParams] = useSearchParams();
   const customer = useQuery({ queryKey: ["customer", id], queryFn: ({ signal }) => api.customers.get(id, signal) });
-  const [dialog, setDialog] = useState<"edit" | "payment" | null>(null);
+  const [dialog, setDialog] = useState<"edit" | "payment" | "apply" | "refund" | null>(null);
   const [approving, setApproving] = useState(false);
+  const advance = useAdvance(id);
   const c = customer.data;
   if (!c)
     return customer.error ? (
@@ -345,6 +347,23 @@ export function CustomerPage() {
         />
         <Stat label="Credit days" value={c.credit_days} />
       </StatBand>
+      {advance && (
+        <Notice className="mb-6" title={`${inr(advance)} in advance`}>
+          Money from receipts and returns that is not used for an invoice yet.
+          {can("payments.create") && (
+            <span className="mt-2 flex flex-wrap gap-2">
+              <Button size="sm" onClick={() => setDialog("apply")}>
+                Use advance
+              </Button>
+              {can("purchases.write", "accounting.read") && (
+                <Button size="sm" onClick={() => setDialog("refund")}>
+                  Refund
+                </Button>
+              )}
+            </span>
+          )}
+        </Notice>
+      )}
       <Tabs label="Customer" tabs={tabs} value={tab} onValueChange={(t) => setParams({ tab: t }, { replace: true })}>
         {tab === "ledger" ? (
           <Ledger id={id} kind="customer" name={c.name} />
@@ -394,7 +413,24 @@ export function CustomerPage() {
       >
         <CustomerForm customer={c} onDone={() => setDialog(null)} />
       </Dialog>
-      <PaymentDialog open={dialog === "payment"} onClose={() => setDialog(null)} direction="in" party={c} />
+      <PaymentDialog open={dialog === "payment"} onClose={() => setDialog(null)} kind="receipt" party={c} />
+      {advance && (
+        <>
+          <ApplyAdvanceDialog
+            open={dialog === "apply"}
+            onClose={() => setDialog(null)}
+            customer={c}
+            available={advance}
+          />
+          <PaymentDialog
+            open={dialog === "refund"}
+            onClose={() => setDialog(null)}
+            kind="refund"
+            party={c}
+            available={advance}
+          />
+        </>
+      )}
     </AppPage>
   );
 }
@@ -518,7 +554,10 @@ export function SupplierPage() {
   const [dialog, setDialog] = useState<"edit" | "payment" | null>(null);
   const c = supplier.data;
   if (!c)
-    return supplier.error ? (
+    // The payment list links refunds here too: the API does not say what kind of party was paid.
+    return supplier.error instanceof ApiError && supplier.error.status === 404 && can("customers.read") ? (
+      <Navigate to={`/customers/${id}`} replace />
+    ) : supplier.error ? (
       <ErrorState error={supplier.error} onRetry={() => void supplier.refetch()} />
     ) : (
       <PageSkeleton />
@@ -571,7 +610,7 @@ export function SupplierPage() {
       >
         <SupplierForm supplier={c} onDone={() => setDialog(null)} />
       </Dialog>
-      <PaymentDialog open={dialog === "payment"} onClose={() => setDialog(null)} direction="out" party={c} />
+      <PaymentDialog open={dialog === "payment"} onClose={() => setDialog(null)} kind="supplier" party={c} />
     </AppPage>
   );
 }

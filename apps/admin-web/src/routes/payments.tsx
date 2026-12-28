@@ -1,4 +1,3 @@
-import type { PaymentDirection } from "@businessos/api-client";
 import { dec, formatDateTime, inr } from "@businessos/format";
 import { Button, EmptyState } from "@businessos/ui";
 import { useState } from "react";
@@ -13,16 +12,16 @@ export function PaymentsPage() {
   const can = useCan();
   const tz = useTimezone();
   const list = useListState(["direction", "method"]);
-  const [dialog, setDialog] = useState<PaymentDirection | null>(null);
+  const [dialog, setDialog] = useState<"receipt" | "supplier" | null>(null);
   const canPay = can("payments.create") && can("purchases.write", "accounting.read") && can("suppliers.read");
   return (
     <AppPage
       title="Payments"
       actions={
         <>
-          {canPay && <Button onClick={() => setDialog("out")}>Pay supplier</Button>}
+          {canPay && <Button onClick={() => setDialog("supplier")}>Pay supplier</Button>}
           {can("payments.create") && can("customers.read") && (
-            <Button variant="primary" data-create onClick={() => setDialog("in")}>
+            <Button variant="primary" data-create onClick={() => setDialog("receipt")}>
               Record payment
             </Button>
           )}
@@ -49,9 +48,7 @@ export function PaymentsPage() {
         fetch={(signal) => api.payments.list(list.query, signal)}
         rowKey={(p) => p.id}
         empty={
-          <EmptyState title="No payments yet">
-            Receipts from customers and payments to suppliers appear here.
-          </EmptyState>
+          <EmptyState title="No payments yet">Receipts, payments to suppliers and refunds appear here.</EmptyState>
         }
         columns={[
           {
@@ -62,6 +59,8 @@ export function PaymentsPage() {
           {
             id: "party",
             header: "Party",
+            // The API does not say whether money went to a supplier or back to a customer;
+            // the supplier page passes customers on.
             cell: (p) =>
               can(p.direction === "in" ? "customers.read" : "suppliers.read") ? (
                 <TextLink to={`/${p.direction === "in" ? "customers" : "suppliers"}/${p.party_id}`}>
@@ -80,7 +79,7 @@ export function PaymentsPage() {
           { id: "by", header: "Recorded by", from: "lg", cell: (p) => <Two top={p.created_by_name} sub={p.notes} /> },
           {
             id: "account",
-            header: "On account",
+            header: "In advance",
             align: "right",
             from: "md",
             cell: (p) => {
@@ -96,7 +95,7 @@ export function PaymentsPage() {
           },
         ]}
       />
-      {dialog && <PaymentDialog open onClose={() => setDialog(null)} direction={dialog} />}
+      {dialog && <PaymentDialog open onClose={() => setDialog(null)} kind={dialog} />}
     </AppPage>
   );
 }

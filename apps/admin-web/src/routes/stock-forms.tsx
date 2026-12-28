@@ -316,7 +316,11 @@ export function TransferPage() {
   });
   const lines = useFieldArray({ control: state.form.control, name: "lines" });
   const from = useWatch({ control: state.form.control, name: "from_warehouse_id" });
-  const active = idOptions(warehouses.data?.filter((w) => w.is_active));
+  const open = warehouses.data?.filter((w) => w.is_active);
+  const active = idOptions(open);
+  // Across states a transfer is a taxable supply, which the server refuses for now.
+  const origin = open?.find((w) => w.id === from);
+  const targets = open?.filter((w) => w.id !== from && (!origin || w.state_code === origin.state_code));
   const lineError = state.form.formState.errors.lines;
   if (warehouses.isPending) return <PageSkeleton />;
   return (
@@ -346,7 +350,12 @@ export function TransferPage() {
                 label="To"
                 required
                 placeholder="Choose a warehouse"
-                options={active}
+                options={idOptions(targets)}
+                hint={
+                  origin && (open?.length ?? 0) > targets!.length + 1
+                    ? "Only warehouses in the same state. Moving goods to another state needs a tax invoice."
+                    : undefined
+                }
               />
               <TextField name="notes" label="Notes" className="sm:col-span-2" />
             </div>

@@ -1,5 +1,5 @@
 import { priceNote } from "../lib/invoice";
-import type { Invoice } from "@businessos/api-client";
+import type { CreditNote, Invoice } from "@businessos/api-client";
 import {
   dec,
   formatDate,
@@ -25,6 +25,7 @@ import {
   Panel,
   Stat,
   StatBand,
+  type Column,
 } from "@businessos/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Printer } from "lucide-react";
@@ -53,6 +54,7 @@ import { TotalsBlock } from "../lib/quote";
 import * as s from "../lib/schema";
 import { useCan, useTimezone } from "../lib/session-store";
 import { CustomerFilter } from "./orders";
+import { AdvanceForInvoice } from "./advance";
 import { PaymentDialog } from "./payment-dialog";
 
 function InvoicesNav() {
@@ -184,6 +186,7 @@ export function InvoicePage() {
         />
         <Stat label="Invoice date" value={formatDate(i.invoice_date)} />
       </StatBand>
+      <AdvanceForInvoice invoice={i} />
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="flex min-w-0 flex-col gap-5">
           <DataTable
@@ -244,7 +247,7 @@ export function InvoicePage() {
                     ),
                   },
                   { id: "reason", header: "Reason", cell: (c) => c.reason },
-                  { id: "total", header: "Amount", align: "right", cell: (c) => inr(c.grand_total) },
+                  CREDIT_AMOUNT,
                 ]}
               />
             </section>
@@ -272,7 +275,7 @@ export function InvoicePage() {
         <PaymentDialog
           open
           onClose={() => setDialog(null)}
-          direction="in"
+          kind="receipt"
           party={{ id: i.customer_id, name: i.buyer.name }}
           invoice={{ id, invoice_no: i.invoice_no, amount_due: i.amount_due }}
         />
@@ -289,6 +292,17 @@ export function InvoicePage() {
     </AppPage>
   );
 }
+
+/** What the invoice did not need becomes the customer's advance. */
+const CREDIT_AMOUNT: Column<CreditNote> = {
+  id: "total",
+  header: "Amount",
+  align: "right",
+  cell: (c) => {
+    const rest = dec(c.grand_total).minus(dec(c.settled_on_invoice));
+    return <Two top={inr(c.grand_total)} sub={rest.gt(0) && `${inr(rest)} to advance`} />;
+  },
+};
 
 const returnSchema = z
   .object({
@@ -328,7 +342,10 @@ function ReturnForm({ invoice, onDone }: { invoice: Invoice; onDone: () => void 
       if (items.length === 0) return Promise.reject(new Error("Enter the quantity returned for at least one item."));
       return api.invoices.return(invoice.id, { reason: v.reason, items }, intent);
     },
-    success: (c) => `Credit note ${c.credit_note_no} for ${inr(c.grand_total)} created`,
+    success: (c) => {
+      const rest = dec(c.grand_total).minus(dec(c.settled_on_invoice));
+      return `Credit note ${c.credit_note_no} for ${inr(c.grand_total)} created${rest.gt(0) ? `, ${inr(rest)} added to the customer's advance` : ""}`;
+    },
     onDone,
   });
   const items = useWatch({ control: state.form.control, name: "items" });
@@ -433,7 +450,14 @@ export function CreditNotesPage() {
           { id: "customer", header: "Customer", from: "sm", cell: (c) => c.customer_name },
           { id: "reason", header: "Reason", from: "md", cell: (c) => c.reason },
           { id: "taxable", header: "Taxable", align: "right", from: "lg", cell: (c) => inr(c.taxable_total) },
-          { id: "total", header: "Amount", align: "right", cell: (c) => inr(c.grand_total) },
+          {
+            id: "round",
+            header: "Round off",
+            align: "right",
+            from: "xl",
+            cell: (c) => !isZero(c.round_off) && inr(c.round_off),
+          },
+          CREDIT_AMOUNT,
         ]}
       />
     </AppPage>

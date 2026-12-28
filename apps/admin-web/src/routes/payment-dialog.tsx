@@ -1,5 +1,5 @@
-import type { InvoiceSummary, PaymentDirection, PaymentInput, PaymentMethod } from "@businessos/api-client";
-import { dec, formatDate, inr, isDecimal, sum, today, utcToZoned, zonedToUtc } from "@businessos/format";
+import type { AllocationInput, InvoiceSummary, PaymentInput, PaymentMethod } from "@businessos/api-client";
+import { dec, formatDate, inr, isDecimal, plain, sum, today, utcToZoned, zonedToUtc } from "@businessos/format";
 import { Checkbox, DecimalInput, Dialog, DialogActions, Notice, cn } from "@businessos/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -21,31 +21,41 @@ import { METHODS, options } from "../lib/labels";
 import { CustomerPicker, SupplierPicker } from "../lib/pickers";
 import * as s from "../lib/schema";
 import { useCan, useTimezone } from "../lib/session-store";
+import { useAdvance } from "./advance";
 
 interface PartyRef {
   id: string;
   name: string;
 }
+export type PaymentKind = "receipt" | "supplier" | "refund";
+const TITLES: Record<PaymentKind, string> = {
+  receipt: "Record payment",
+  supplier: "Pay supplier",
+  refund: "Refund customer",
+};
 export interface PaymentDialogProps {
   open: boolean;
   onClose: () => void;
-  direction: PaymentDirection;
+  kind: PaymentKind;
   party?: PartyRef;
   /** Settles this invoice only. */
   invoice?: { id: string; invoice_no: string; amount_due: string };
+  /** The customer's advance: the most that can be refunded. */
+  available?: string;
 }
 
 export function PaymentDialog(props: PaymentDialogProps) {
-  const incoming = props.direction === "in";
   return (
     <Dialog
       open={props.open}
       onOpenChange={(o) => !o && props.onClose()}
-      title={incoming ? "Record payment" : "Pay supplier"}
+      title={TITLES[props.kind]}
       description={
         props.invoice
           ? `${props.party?.name}, invoice ${props.invoice.invoice_no}, ${inr(props.invoice.amount_due)} due`
-          : props.party?.name
+          : props.kind === "refund"
+            ? `${props.party?.name} has ${inr(props.available ?? "0")} in advance. A refund cannot be undone.`
+            : props.party?.name
       }
     >
       <PaymentForm {...props} />
@@ -69,11 +79,25 @@ const schema = z
       ctx.addIssue({ code: "custom", path: ["reference"], message: "Enter the cheque number" });
   });
 
-function PaymentForm({ onClose, direction, party: fixed, invoice }: PaymentDialogProps) {
+/** The ticked invoices, or what is wrong with them. */
+export function checkAllocations(
+  chosen: Record<string, string>,
+  limit: string,
+  what: "payment" | "advance",
+): AllocationInput[] | string {
+  const list = Object.entries(chosen).map(([invoice_id, amount]) => ({ invoice_id, amount }));
+  if (list.some((a) => !isDecimal(a.amount) || dec(a.amount).lte(0)))
+    return "Enter an amount for each invoice you ticked.";
+  if (sum(list.map((a) => a.amount)).gt(dec(limit))) return `The invoices add up to more than the ${what}.`;
+  return list;
+}
+
+function PaymentForm({ onClose, kind, party: fixed, invoice, available }: PaymentDialogProps) {
   const can = useCan();
   const tz = useTimezone();
-  const incoming = direction === "in";
+  const incoming = kind === "receipt";
   const [party, setParty] = useState<PartyRef | null>(fixed ?? null);
+  const advance = useAdvance(party?.id, incoming && !invoice);
   const [chosen, setChosen] = useState<Record<string, string>>({});
   const [now] = useState(() => utcToZoned(new Date(), tz));
 
@@ -81,7 +105,7 @@ function PaymentForm({ onClose, direction, party: fixed, invoice }: PaymentDialo
     schema,
     defaults: {
       party_id: fixed?.id ?? "",
-      amount: invoice?.amount_due ?? "",
+      amount: invoice?.amount_due ?? plain(available),
       method: "upi",
       reference: "",
       paid_at: now,
@@ -96,17 +120,22 @@ function PaymentForm({ onClose, direction, party: fixed, invoice }: PaymentDialo
         allocations = [{ invoice_id: invoice.id, amount: dec(v.amount).gt(due) ? invoice.amount_due : v.amount }];
       } else if (incoming && settle === "account") allocations = [];
       else if (incoming && settle === "chosen") {
-        allocations = Object.entries(chosen).map(([invoice_id, amount]) => ({ invoice_id, amount }));
-        const problem = allocations.some((a) => !isDecimal(a.amount) || dec(a.amount).lte(0))
-          ? "Enter an amount for each invoice you ticked."
-          : sum(allocations.map((a) => a.amount)).gt(dec(v.amount))
-            ? "The invoices add up to more than the payment."
-            : null;
-        if (problem) return Promise.reject(new Error(problem));
+        const result = checkAllocations(chosen, v.amount, "payment");
+        if (typeof result === "string") return Promise.reject(new Error(result));
+        allocations = result;
       }
-      return api.payments.create({ id: intent, direction, ...v, paid_at: zonedToUtc(paid_at, tz), allocations });
+      if (available && dec(v.amount).gt(dec(available)))
+        return Promise.reject(new Error(`At most ${inr(available)} can be refunded.`));
+      return api.payments.create({
+        id: intent,
+        direction: incoming ? "in" : "out",
+        ...v,
+        paid_at: zonedToUtc(paid_at, tz),
+        allocations,
+      });
     },
-    success: (p) => `${incoming ? "Payment recorded" : "Supplier paid"}: ${p.payment_no}`,
+    success: (p) =>
+      `${{ receipt: "Payment recorded", supplier: "Supplier paid", refund: "Refund recorded" }[kind]}: ${p.payment_no}`,
     onDone: onClose,
   });
   const { amount, settle, method } = useWatch({ control: state.form.control });
@@ -147,6 +176,11 @@ function PaymentForm({ onClose, direction, party: fixed, invoice }: PaymentDialo
         />
         <TextField name="paid_at" label="Date and time" type="datetime-local" max={`${today(tz)}T23:59`} required />
       </FormGrid>
+      {advance && (
+        <Notice>
+          This customer already has {inr(advance)} in advance. To use it, open the customer and choose “Use advance”.
+        </Notice>
+      )}
       {incoming && !invoice && (
         <>
           <SelectField
@@ -168,19 +202,20 @@ function PaymentForm({ onClose, direction, party: fixed, invoice }: PaymentDialo
       )}
       {invoice && isDecimal(amount ?? "") && dec(amount).gt(dec(invoice.amount_due)) && (
         <Notice>
-          {inr(dec(amount).minus(dec(invoice.amount_due)))} more than is due stays on the customer's account as an
-          advance.
+          {inr(dec(amount).minus(dec(invoice.amount_due)))} more than is due stays with the customer as an advance.
         </Notice>
       )}
       <TextAreaField name="notes" label="Notes" rows={2} />
       <DialogActions>
-        <SubmitButton state={state}>{incoming ? "Record payment" : "Record payment to supplier"}</SubmitButton>
+        <SubmitButton state={state}>
+          {{ receipt: "Record payment", supplier: "Record payment to supplier", refund: "Record refund" }[kind]}
+        </SubmitButton>
       </DialogActions>
     </ApiFormView>
   );
 }
 
-function Allocations({
+export function Allocations({
   partyId,
   chosen,
   onChange,
@@ -235,7 +270,7 @@ function Allocations({
           left.lt(0) ? "text-bad-ink" : "text-ink-2",
         )}
       >
-        {left.lt(0) ? `${inr(left.abs())} too much` : `${inr(left)} stays on account`}
+        {left.lt(0) ? `${inr(left.abs())} too much` : `${inr(left)} stays in advance`}
       </p>
     </div>
   );

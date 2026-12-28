@@ -9,7 +9,7 @@
   },
   "scripts": {
     "typecheck": "tsc -p .",
-    "gen:api": "cargo run -j2 -q -p businessos-server -- openapi > openapi.json && node scripts/gen-api.mjs"
+    "gen:api": "cargo run -j2 -q -p businessos-server -- openapi > openapi.json && node scripts/gen-api.mjs && prettier --write openapi.json src/schema.ts --log-level warn"
   },
   "devDependencies": {
     "openapi-typescript": "^7.13.0"
