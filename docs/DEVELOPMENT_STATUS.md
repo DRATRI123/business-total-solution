@@ -9,12 +9,13 @@ As of 2026-12-28. "Verified" means the orchestrator ran the check; evidence is i
 | Stock, batches and expiry, purchasing, transfers | API verified |
 | Orders, GST invoices, returns, payments, advances, refunds | API verified |
 | Journal, trial balance, GST summary, aging, dashboard | API verified |
-| Offline engine | Tested against a simulated server only |
+| Offline engine | Verified against the real server |
 | Marketing | Verified in sandbox mode; no real message has ever been sent |
 | Docker: web, database, API, marketing, backup, restore | Verified running |
 | Admin web app | Verified in a browser on the production build, desktop and phone width |
 | Independent QA and security review | Done; 11 defects fixed, fixes not yet reviewed independently (QA_REPORT.md) |
-| MR app, offline POS app, desktop, Android | In progress |
+| Field and offline POS app (`apps/field`) | Verified on Linux in the real window; receipt printing untested |
+| Windows and Android builds of it | Never built |
 | Schemes, debit notes, inter-state transfer invoices | Not started |
 | Portals, online store | Not started |
 | Payment gateway, courier, e-invoice, e-way bill, Tally, Shopify | Not started; need your accounts |
@@ -24,7 +25,10 @@ As of 2026-12-28. "Verified" means the orchestrator ran the check; evidence is i
 - The change feed that devices download grows without pruning.
 - After restoring a backup, bills synced since that backup are not sent again by the devices.
 - The login rate limiter is per server process.
-
+- Devices do not receive changes newer than the oldest open database transaction. A stuck transaction delays sync, and a first
+  sync then finishes without the newest products, so watch for long transactions.
+- If the answer to registering a till is lost, trying again registers a second till.
+- A blocked customer's order is refused in the field app, but the server accepts it and stops it at approval.
 
 ## Needs the owner
 - An accountant must confirm the GST treatment before real use, especially when input credit is claimed (decision 12).

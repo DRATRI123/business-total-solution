@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "pnpm --filter @businessos/admin-web dev",
-    "build": "pnpm typecheck && pnpm --filter @businessos/admin-web build",
+    "build": "pnpm typecheck && pnpm --filter @businessos/admin-web build && pnpm --filter @businessos/field build",
     "typecheck": "pnpm -r --workspace-concurrency=2 typecheck",
     "lint": "eslint . --max-warnings=0",
     "test": "vitest run --maxWorkers=2",
