@@ -110,7 +110,7 @@ export type StockLevel = S["StockLevel"];
 export type RejectedMutation = S["RejectedMutation"];
 export type MutationKind = S["MutationKind"];
 
-// Marketing service: docs/contracts/MARKETING.md and database/migrations/0002_marketing.sql.
+// Marketing service: mirrors backend/python-services/src/businessos_services/schemas.py.
 
 export type MarketingChannel = "email" | "sms" | "whatsapp";
 export type RuleField =
@@ -124,10 +124,11 @@ export type RuleField =
   | "bought_category_id"
   | "created_days";
 export type RuleOp = "eq" | "ne" | "in" | "gte" | "lte";
+/** `in` takes a list; the other operators take one value. Counts are numbers, amounts decimal strings. */
 export interface SegmentRule {
   field: RuleField;
   op: RuleOp;
-  value: string | number | string[];
+  value: string | number | (string | number)[];
 }
 export interface SegmentRules {
   all: SegmentRule[];
@@ -138,6 +139,7 @@ export interface SegmentInput {
 }
 export interface Segment extends SegmentInput {
   id: string;
+  created_by: string;
   created_at: string;
 }
 export interface SegmentPreview {
@@ -150,20 +152,38 @@ export interface CampaignInput {
   name: string;
   channel: MarketingChannel;
   segment_id: string;
+  /** Email: subject line. WhatsApp: approved template name, e.g. diwali_offer:en. SMS: DLT template id or null. */
   subject?: string | null;
   body: string;
 }
+/** `sent`, `delivered` and `opened` are cumulative. `simulated` messages were handled by the sandbox, never sent. */
+export type CampaignStats = Record<
+  | "total"
+  | "queued"
+  | "sent"
+  | "delivered"
+  | "opened"
+  | "clicked"
+  | "bounced"
+  | "failed"
+  | "suppressed"
+  | "simulated",
+  number
+>;
 export interface Campaign extends CampaignInput {
   id: string;
   segment_name: string;
+  subject: string | null;
   status: CampaignStatus;
   scheduled_at: string | null;
   started_at: string | null;
   completed_at: string | null;
   failure_reason: string | null;
+  created_by: string;
   created_at: string;
   updated_at: string;
-  stats: Record<"queued" | "sent" | "delivered" | "opened" | "clicked" | "bounced" | "failed" | "suppressed", number>;
+  stats: CampaignStats;
+  /** Messages were, or now would be, only simulated. */
   sandbox: boolean;
 }
 export type MessageStatus =
@@ -178,21 +198,81 @@ export type MessageStatus =
   | "suppressed";
 export interface CampaignMessage {
   id: string;
+  campaign_id: string;
   party_id: string;
+  party_name: string;
   recipient: string;
   status: MessageStatus;
   sandbox: boolean;
   attempts: number;
+  next_attempt_at: string | null;
+  provider_message_id: string | null;
   last_error: string | null;
   sent_at: string | null;
   updated_at: string;
 }
+export type SuppressionReason = "unsubscribed" | "bounced" | "complaint" | "manual";
 export interface SuppressionInput {
   channel: MarketingChannel;
   address: string;
-  reason: "unsubscribed" | "bounced" | "complaint" | "manual";
+  reason: SuppressionReason;
 }
 export interface Suppression extends SuppressionInput {
   id: string;
   created_at: string;
+}
+export interface ProviderInfo {
+  channel: MarketingChannel;
+  provider: string;
+  configured: boolean;
+  sandbox: boolean;
+  webhook_configured: boolean;
+}
+export interface CustomerScore {
+  party_id: string;
+  name: string;
+  customer_type: CustomerType;
+  last_purchase_date: string;
+  recency_days: number;
+  frequency: number;
+  monetary: Decimal;
+  /** 1 (worst) to 5; null with fewer than 5 customers. */
+  r: number | null;
+  f: number | null;
+  m: number | null;
+  group: "champion" | "loyal" | "new" | "at_risk" | "lost" | "regular" | null;
+}
+export interface RepeatPurchase {
+  party_id: string;
+  name: string;
+  customer_type: CustomerType;
+  purchase_count: number;
+  last_purchase_date: string;
+  median_interval_days: number;
+  due_date: string;
+  /** Negative while the due date is still ahead. */
+  overdue_days: number;
+  likely_lapsed: boolean;
+}
+export interface RepeatPurchasePage extends Page<RepeatPurchase> {
+  /** Buyers with too few purchases to judge. */
+  insufficient_data_count: number;
+}
+export interface DemandForecast {
+  variant_id: string;
+  sku: string;
+  product_name: string;
+  variant_name: string;
+  unit: string;
+  forecast_quantity: Decimal | null;
+  method: "seasonal_naive" | "moving_average" | "exponential_smoothing" | null;
+  backtest_error_percent: Decimal | null;
+  backtest_periods: number;
+  history_weeks: number;
+  insufficient_data: boolean;
+  reason: string | null;
+}
+export interface DemandForecastPage extends Page<DemandForecast> {
+  days: number;
+  as_of: string;
 }

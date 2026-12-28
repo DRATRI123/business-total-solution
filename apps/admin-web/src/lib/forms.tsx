@@ -35,12 +35,12 @@ const fieldPath = (key: string) => key.replace(/\[(\w+)\]/g, ".$1");
 export function applyFieldErrors<V extends FieldValues>(
   form: Pick<UseFormReturn<V>, "getValues" | "setError">,
   error: ApiError,
-  aliases: Record<string, string> = {},
+  rename: (key: string) => string = (k) => k,
 ) {
   const rest: string[] = [];
   let focused = false;
   for (const [key, problem] of Object.entries(error.fields)) {
-    const path = fieldPath(aliases[key] ?? key);
+    const path = fieldPath(rename(key));
     if (get(form.getValues(), path) === undefined) rest.push(sentence(`${key.replace(/_/g, " ")} ${problem}`));
     else {
       form.setError(path as Path<V>, { type: "server", message: sentence(problem) }, { shouldFocus: !focused });
@@ -57,7 +57,8 @@ interface Options<S extends z.ZodType<FieldValues, FieldValues>, R> {
   submit: (values: z.output<S>, intent: string) => Promise<R>;
   onDone: (result: R) => void;
   success?: string | ((result: R) => string);
-  aliases?: Record<string, string>;
+  /** Maps an API field name to this form's field name where they differ. */
+  rename?: (key: string) => string;
 }
 
 export function useApiForm<S extends z.ZodType<FieldValues, FieldValues>, R>({
@@ -66,7 +67,7 @@ export function useApiForm<S extends z.ZodType<FieldValues, FieldValues>, R>({
   submit,
   onDone,
   success,
-  aliases,
+  rename,
 }: Options<S, R>) {
   const form = useForm<z.input<S>, unknown, z.output<S>>({
     resolver: zodResolver(schema as never) as never,
@@ -87,7 +88,7 @@ export function useApiForm<S extends z.ZodType<FieldValues, FieldValues>, R>({
       onDone(result);
     } catch (e) {
       const isValidation = e instanceof ApiError && e.code === "VALIDATION_FAILED";
-      const rest = e instanceof ApiError ? applyFieldErrors(form, e, aliases) : [];
+      const rest = e instanceof ApiError ? applyFieldErrors(form, e, rename) : [];
       if (isValidation && Object.keys(e.fields).length > 0) {
         setProblem(rest.length ? rest : ["Some fields need attention."]);
       } else setProblem([errorMessage(e)]);

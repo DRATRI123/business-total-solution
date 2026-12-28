@@ -10,7 +10,6 @@ import {
   ErrorState,
   Facts,
   IconButton,
-  Notice,
   PageSkeleton,
   Panel,
 } from "@businessos/ui";
@@ -144,7 +143,7 @@ const variantSchema = z.object({
   id: z.string().transform((v) => v || null),
   sku: s.text(64),
   barcode: s.optionalText(64),
-  name: s.optionalText(120).transform((v) => v ?? ""),
+  name: s.optionalText(100).transform((v) => v ?? ""),
   mrp: s.optionalDecimal(),
   sale_price: s.decimal({ places: 4 }),
   sale_price_includes_tax: z.boolean(),
@@ -156,7 +155,7 @@ const productSchema = z
   .object({
     category_id: s.optionalId,
     name: s.text(),
-    brand: s.optionalText(120),
+    brand: s.optionalText(100),
     description: s.optionalText(2000),
     hsn_code: s.HSN,
     gst_rate: s.decimal({ max: 100 }),
@@ -316,8 +315,6 @@ export function ProductPage() {
 function ProductDetail({ initial, latest }: { initial: Product; latest: Product }) {
   const can = useCan();
   const [current, setCurrent] = useState(initial);
-  // Without purchases.read the server hides cost prices as zero, and saving would write that zero back.
-  const editable = can("products.write") && can("purchases.read");
   return (
     <AppPage
       title={latest.name}
@@ -350,7 +347,7 @@ function ProductDetail({ initial, latest }: { initial: Product; latest: Product 
             { id: "status", header: "Status", from: "md", cell: (v) => <Badge tone={v.is_active ? "ok" : "neutral"}>{v.is_active ? "Active" : "Inactive"}</Badge> },
           ]}
         />
-        {editable ? (
+        {can("products.write") ? (
           <ProductForm key={current.version} product={current} onSaved={setCurrent} />
         ) : (
           <Panel title="Details">
@@ -364,11 +361,6 @@ function ProductDetail({ initial, latest }: { initial: Product; latest: Product 
                 ["Description", latest.description],
               ]}
             />
-            {can("products.write") && (
-              <Notice tone="wait" className="mt-4">
-                Editing a product also needs access to purchase prices.
-              </Notice>
-            )}
           </Panel>
         )}
       </div>

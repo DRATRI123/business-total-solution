@@ -227,15 +227,16 @@ export function createApi(http: HttpClient) {
         create: (body: T.SuppressionInput) => mSend<T.Suppression>("POST", "/suppressions", body),
         remove: (id: string) => mSend<void>("DELETE", `/suppressions/${id}`),
       },
-      // The contract names these results but not their fields, so callers must treat them as data.
       insights: {
-        repeatPurchase: (query: ListParams, signal?: Signal) =>
-          mGet<unknown>("/insights/repeat-purchase", query, signal),
-        customers: (query: ListParams, signal?: Signal) => mGet<unknown>("/insights/customers", query, signal),
+        /** Customers due for a reorder, up to `within_days` ahead. */
+        repeatPurchase: (query: ListParams & { within_days?: number }, signal?: Signal) =>
+          mGet<T.RepeatPurchasePage>("/insights/repeat-purchase", query, signal),
+        customers: (query: ListParams, signal?: Signal) =>
+          mGet<T.Page<T.CustomerScore>>("/insights/customers", query, signal),
         demandForecast: (query: ListParams & { days?: number }, signal?: Signal) =>
-          mGet<unknown>("/insights/demand-forecast", query, signal),
+          mGet<T.DemandForecastPage>("/insights/demand-forecast", query, signal),
       },
-      providers: (signal?: Signal) => mGet<unknown>("/providers", undefined, signal),
+      providers: (signal?: Signal) => mGet<T.ProviderInfo[]>("/providers", undefined, signal),
     },
   };
 }
