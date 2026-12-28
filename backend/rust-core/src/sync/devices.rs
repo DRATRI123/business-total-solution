@@ -106,7 +106,15 @@ pub(super) async fn register_device(
     .bind(s.user_id)
     .execute(&mut *tx)
     .await?;
-    audit::record(&mut tx, &s, "device.registered", "device", id, json!({"code": code, "name": b.name.trim()})).await?;
+    audit::record(
+        &mut tx,
+        &s,
+        "device.registered",
+        "device",
+        id,
+        json!({"code": code, "name": b.name.trim()}),
+    )
+    .await?;
     let out = load(&mut tx, Some(id)).await?.pop().ok_or(ApiError::NotFound("device"))?;
     if let Some(key) = &key {
         idempotency::store(&mut tx, &s, "devices.create", key, &b, &out).await?;

@@ -32,7 +32,8 @@ pub(super) async fn create(tx: &mut Tx, s: &Session, input: &NewCustomer) -> Api
 
     let trusted = s.can("orders.override_credit");
     let needs_approval = matches!(c.customer_type, CustomerType::Distributor | CustomerType::Dealer);
-    let default_status = if needs_approval && !trusted { PartyStatus::Pending } else { PartyStatus::Approved };
+    let default_status =
+        if needs_approval && !trusted { PartyStatus::Pending } else { PartyStatus::Approved };
     let (limit, days, price_list, status) = if trusted {
         if let Some(limit) = c.credit_limit {
             v.money("credit_limit", limit);
@@ -93,7 +94,10 @@ pub(super) async fn create(tx: &mut Tx, s: &Session, input: &NewCustomer) -> Api
             return Ok(candidate);
         }
         if code.is_some() {
-            return Err(ApiError::conflict("DUPLICATE", format!("customer code {candidate} is already used")));
+            return Err(ApiError::conflict(
+                "DUPLICATE",
+                format!("customer code {candidate} is already used"),
+            ));
         }
     }
     Err(ApiError::conflict("RETRY", "could not assign a customer code, please retry"))

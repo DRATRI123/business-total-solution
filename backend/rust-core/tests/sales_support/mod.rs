@@ -68,8 +68,11 @@ impl Shop {
                 .bind(batch_id).bind(self.app.org).bind(variant).bind(no).bind(expiry).execute(&mut *tx).await.unwrap();
         }
         let key = StockKey { warehouse_id: self.warehouse, variant_id: variant, batch_id };
-        let src = Source { kind: MovementKind::Opening, ref_type: "test", ref_id: Uuid::now_v7(), reason: None };
-        stock::receive(&mut tx, &self.s, key, qty.parse().unwrap(), cost.parse().unwrap(), src).await.unwrap();
+        let src =
+            Source { kind: MovementKind::Opening, ref_type: "test", ref_id: Uuid::now_v7(), reason: None };
+        stock::receive(&mut tx, &self.s, key, qty.parse().unwrap(), cost.parse().unwrap(), src)
+            .await
+            .unwrap();
         tx.commit().await.unwrap();
     }
     pub async fn customer(&self, name: &str, state: &str, limit: Option<&str>, days: i32) -> Uuid {

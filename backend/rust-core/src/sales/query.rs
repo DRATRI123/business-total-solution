@@ -158,12 +158,13 @@ pub(crate) async fn get(tx: &mut Tx, s: &Session, id: Uuid) -> ApiResult<Order> 
 }
 
 pub(crate) async fn require_visible(tx: &mut Tx, s: &Session, id: Uuid) -> ApiResult<()> {
-    let visible: bool =
-        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM sales_orders WHERE id = $1 AND ($2::uuid IS NULL OR created_by = $2))")
-            .bind(id)
-            .bind(own_only(s))
-            .fetch_one(&mut **tx)
-            .await?;
+    let visible: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM sales_orders WHERE id = $1 AND ($2::uuid IS NULL OR created_by = $2))",
+    )
+    .bind(id)
+    .bind(own_only(s))
+    .fetch_one(&mut **tx)
+    .await?;
     if visible { Ok(()) } else { Err(ApiError::NotFound("order")) }
 }
 
@@ -202,7 +203,12 @@ struct SummaryRow {
     ordered_at: DateTime<Utc>,
 }
 
-pub(crate) async fn list(tx: &mut Tx, s: &Session, l: &ListQuery, f: &OrderFilter) -> ApiResult<Page<OrderSummary>> {
+pub(crate) async fn list(
+    tx: &mut Tx,
+    s: &Session,
+    l: &ListQuery,
+    f: &OrderFilter,
+) -> ApiResult<Page<OrderSummary>> {
     s.require("orders.read")?;
     check_dates(&[("from", f.from), ("to", f.to)])?;
     let (pattern, status, channel_name) =

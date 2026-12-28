@@ -29,7 +29,11 @@ pub fn router() -> OpenApiRouter<AppState> {
 /// Prices an order without saving it.
 #[utoipa::path(post, path = "/orders/quote", tag = "sales", request_body = OrderInput,
     responses((status = 200, body = Quote), (status = "4XX", body = ErrorBody)))]
-async fn quote_order(State(state): State<AppState>, s: Session, Json(b): Json<OrderInput>) -> ApiResult<Json<Quote>> {
+async fn quote_order(
+    State(state): State<AppState>,
+    s: Session,
+    Json(b): Json<OrderInput>,
+) -> ApiResult<Json<Quote>> {
     let mut tx = s.tx(&state).await?;
     Ok(Json(pricing::quote(&mut tx, &s, &b).await?))
 }
@@ -49,7 +53,11 @@ async fn list_orders(
 
 #[utoipa::path(get, path = "/orders/{id}", tag = "sales", params(("id" = Uuid, Path)),
     responses((status = 200, body = Order), (status = "4XX", body = ErrorBody)))]
-async fn get_order(State(state): State<AppState>, s: Session, Path(id): Path<Uuid>) -> ApiResult<Json<Order>> {
+async fn get_order(
+    State(state): State<AppState>,
+    s: Session,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<Order>> {
     let mut tx = s.tx(&state).await?;
     Ok(Json(query::get(&mut tx, &s, id).await?))
 }
@@ -122,7 +130,11 @@ async fn dispatch_order(
 /// Marks a dispatched order as delivered. No request body.
 #[utoipa::path(post, path = "/orders/{id}/deliver", tag = "sales", params(("id" = Uuid, Path)),
     responses((status = 200, body = Order), (status = "4XX", body = ErrorBody)))]
-async fn deliver_order(State(state): State<AppState>, s: Session, Path(id): Path<Uuid>) -> ApiResult<Json<Order>> {
+async fn deliver_order(
+    State(state): State<AppState>,
+    s: Session,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<Order>> {
     let mut tx = s.tx(&state).await?;
     let out = service::deliver(&mut tx, &s, id).await?;
     tx.commit().await?;

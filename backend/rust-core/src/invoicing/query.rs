@@ -315,7 +315,11 @@ pub(super) async fn load_credit_note(tx: &mut Tx, id: Uuid) -> ApiResult<CreditN
     Ok(row.into())
 }
 
-pub(crate) async fn list_credit_notes(tx: &mut Tx, s: &Session, l: &ListQuery) -> ApiResult<Page<CreditNote>> {
+pub(crate) async fn list_credit_notes(
+    tx: &mut Tx,
+    s: &Session,
+    l: &ListQuery,
+) -> ApiResult<Page<CreditNote>> {
     s.require("invoices.read")?;
     let pattern = l.pattern();
     let total = sqlx::query_scalar(
@@ -335,5 +339,10 @@ pub(crate) async fn list_credit_notes(tx: &mut Tx, s: &Session, l: &ListQuery) -
     .bind(l.offset())
     .fetch_all(&mut **tx)
     .await?;
-    Ok(Page { items: rows.into_iter().map(Into::into).collect(), total, page: l.page(), per_page: l.per_page() })
+    Ok(Page {
+        items: rows.into_iter().map(Into::into).collect(),
+        total,
+        page: l.page(),
+        per_page: l.per_page(),
+    })
 }

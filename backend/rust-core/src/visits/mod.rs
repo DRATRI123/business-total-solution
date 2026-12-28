@@ -94,7 +94,11 @@ pub(crate) async fn create(tx: &mut Tx, s: &Session, input: &VisitInput) -> ApiR
     v.text("purpose", &input.purpose, 200)
         .check(limit(input.latitude, 90), "latitude", "must be between -90 and 90")
         .check(limit(input.longitude, 180), "longitude", "must be between -180 and 180")
-        .check(input.latitude.is_some() == input.longitude.is_some(), "longitude", "goes together with latitude");
+        .check(
+            input.latitude.is_some() == input.longitude.is_some(),
+            "longitude",
+            "goes together with latitude",
+        );
     check_optional(&mut v, "outcome", outcome.as_deref(), 500);
     check_optional(&mut v, "notes", notes.as_deref(), 2000);
     v.finish()?;

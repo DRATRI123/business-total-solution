@@ -47,7 +47,12 @@ struct Item {
     unit_cost: Decimal,
 }
 
-pub(crate) async fn create(tx: &mut Tx, s: &Session, invoice_id: Uuid, req: &ReturnRequest) -> ApiResult<CreditNote> {
+pub(crate) async fn create(
+    tx: &mut Tx,
+    s: &Session,
+    invoice_id: Uuid,
+    req: &ReturnRequest,
+) -> ApiResult<CreditNote> {
     s.require("returns.create")?;
     Validator::new()
         .text("reason", &req.reason, 500)
@@ -59,7 +64,10 @@ pub(crate) async fn create(tx: &mut Tx, s: &Session, invoice_id: Uuid, req: &Ret
             .fetch_optional(&mut **tx)
             .await?
             .ok_or(ApiError::NotFound("invoice"))?;
-    sqlx::query("SELECT 1 FROM sales_orders WHERE id = $1 FOR UPDATE").bind(order_id).execute(&mut **tx).await?;
+    sqlx::query("SELECT 1 FROM sales_orders WHERE id = $1 FOR UPDATE")
+        .bind(order_id)
+        .execute(&mut **tx)
+        .await?;
     let customer = Customer::lock(tx, customer_id).await?;
     let invoice: Header = sqlx::query_as(
         "SELECT invoice_no, warehouse_id, grand_total, amount_settled FROM invoices WHERE id = $1 FOR UPDATE",
@@ -129,9 +137,14 @@ pub(crate) async fn create(tx: &mut Tx, s: &Session, invoice_id: Uuid, req: &Ret
     let mut cost = Decimal::ZERO;
     for (index, r, _) in lines.iter().filter(|l| l.1.restock) {
         let i = &items[*index];
-        let key = StockKey { warehouse_id: invoice.warehouse_id, variant_id: i.variant_id, batch_id: i.batch_id };
-        let source =
-            Source { kind: MovementKind::SaleReturn, ref_type: "credit_note", ref_id: id, reason: Some(req.reason.trim()) };
+        let key =
+            StockKey { warehouse_id: invoice.warehouse_id, variant_id: i.variant_id, batch_id: i.batch_id };
+        let source = Source {
+            kind: MovementKind::SaleReturn,
+            ref_type: "credit_note",
+            ref_id: id,
+            reason: Some(req.reason.trim()),
+        };
         stock::receive(tx, s, key, r.quantity, i.unit_cost, source).await?;
         cost += round2(r.quantity * i.unit_cost);
     }

@@ -77,7 +77,12 @@ pub(crate) async fn load(tx: &mut Tx, id: Uuid) -> ApiResult<Payment> {
         .into_payment()
 }
 
-pub(crate) async fn list(tx: &mut Tx, s: &Session, l: &ListQuery, f: &PaymentFilter) -> ApiResult<Page<Payment>> {
+pub(crate) async fn list(
+    tx: &mut Tx,
+    s: &Session,
+    l: &ListQuery,
+    f: &PaymentFilter,
+) -> ApiResult<Page<Payment>> {
     s.require("payments.read")?;
     let (pattern, direction, method) =
         (l.pattern(), f.direction.map(PaymentDirection::as_str), f.method.map(PaymentMethod::as_str));

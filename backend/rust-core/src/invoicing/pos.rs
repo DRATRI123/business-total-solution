@@ -41,7 +41,10 @@ async fn verify_bill(tx: &mut Tx, bill: &OfflineBill, date: NaiveDate) -> ApiRes
         return Err(ApiError::conflict("INVALID_STATE", format!("device {code} is deactivated")));
     }
     let serial = parse_document_no(&bill.invoice_no, &code, date).ok_or_else(|| {
-        ApiError::field("offline.invoice_no", format!("is not a number of device {code} for that fiscal year"))
+        ApiError::field(
+            "offline.invoice_no",
+            format!("is not a number of device {code} for that fiscal year"),
+        )
     })?;
     let taken: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM invoices WHERE invoice_no = $1)")
         .bind(&bill.invoice_no)
@@ -112,7 +115,8 @@ pub(crate) async fn sell(tx: &mut Tx, s: &Session, input: &PosSaleInput) -> ApiR
 
     // Order and invoice share the id the till generated.
     let id = input.id;
-    let wanted: Vec<(Uuid, Decimal)> = priced.lines.iter().map(|l| (l.variant_id, l.input.quantity)).collect();
+    let wanted: Vec<(Uuid, Decimal)> =
+        priced.lines.iter().map(|l| (l.variant_id, l.input.quantity)).collect();
     let source = stock::Source { kind: MovementKind::Sale, ref_type: "invoice", ref_id: id, reason: None };
     let issued =
         stock::issue_fefo(tx, s, warehouse.id, &wanted, date, till.is_some(), source, &mut warnings).await?;

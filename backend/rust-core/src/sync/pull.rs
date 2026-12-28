@@ -214,8 +214,10 @@ async fn price_list_items(tx: &mut Tx, ids: &[Uuid]) -> ApiResult<Vec<(Uuid, Val
         .collect()
 }
 
+type WarehouseRow = (Uuid, String, String, String, Option<String>, bool, bool);
+
 async fn warehouses(tx: &mut Tx, ids: &[Uuid]) -> ApiResult<Vec<(Uuid, Value)>> {
-    let rows: Vec<(Uuid, String, String, String, Option<String>, bool, bool)> = sqlx::query_as(
+    let rows: Vec<WarehouseRow> = sqlx::query_as(
         "SELECT id, code, name, state_code, address, is_default, is_active FROM warehouses WHERE id = ANY($1)",
     )
     .bind(ids)
@@ -255,7 +257,10 @@ pub(super) async fn pull_changes(
         Some(text) => Cursor::parse(text).ok_or_else(|| ApiError::field("cursor", "is malformed"))?,
     };
     if cursor.epoch != epoch {
-        return Err(ApiError::conflict("SYNC_RESET", "the server's data was restored; pull again without a cursor"));
+        return Err(ApiError::conflict(
+            "SYNC_RESET",
+            "the server's data was restored; pull again without a cursor",
+        ));
     }
     let allowed: Vec<&str> =
         SyncEntity::ALL.iter().filter(|e| s.can(permission(**e))).map(|e| e.as_str()).collect();
@@ -363,7 +368,9 @@ mod tests {
         for bad in ["", ":", "1:2", "x:1:2"] {
             assert!(Cursor::parse(bad).is_none(), "{bad}");
         }
-        for tail in ["", ":", ":1", ":1:", "::1", ":-1:2", ":+1:2", ":1:2:3", ":1:a", ":18446744073709551616:1"] {
+        for tail in
+            ["", ":", ":1", ":1:", "::1", ":-1:2", ":+1:2", ":1:2:3", ":1:a", ":18446744073709551616:1"]
+        {
             assert!(Cursor::parse(&format!("{e}{tail}")).is_none(), "{tail}");
         }
     }

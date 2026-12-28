@@ -1,4 +1,6 @@
-use businessos_contracts::finance::{AllocationInput, Payment, PaymentDirection, PaymentInput, PaymentMethod};
+use businessos_contracts::finance::{
+    AllocationInput, Payment, PaymentDirection, PaymentInput, PaymentMethod,
+};
 use chrono::{DateTime, NaiveDate, Utc};
 use serde_json::json;
 use sqlx::QueryBuilder;
@@ -59,10 +61,15 @@ pub(crate) async fn record(tx: &mut Tx, s: &Session, p: NewPayment<'_>) -> ApiRe
     .execute(&mut **tx)
     .await?;
     for chunk in p.allocations.chunks(5000) {
-        let mut q =
-            QueryBuilder::new("INSERT INTO payment_allocations (id, organization_id, payment_id, invoice_id, amount) ");
+        let mut q = QueryBuilder::new(
+            "INSERT INTO payment_allocations (id, organization_id, payment_id, invoice_id, amount) ",
+        );
         q.push_values(chunk, |mut b, (invoice, amount)| {
-            b.push_bind(Uuid::now_v7()).push_bind(s.org_id).push_bind(p.id).push_bind(*invoice).push_bind(*amount);
+            b.push_bind(Uuid::now_v7())
+                .push_bind(s.org_id)
+                .push_bind(p.id)
+                .push_bind(*invoice)
+                .push_bind(*amount);
         });
         q.build().execute(&mut **tx).await?;
     }
@@ -70,14 +77,21 @@ pub(crate) async fn record(tx: &mut Tx, s: &Session, p: NewPayment<'_>) -> ApiRe
     let (narration, lines) = match p.direction {
         PaymentDirection::In => (
             format!("Receipt {no}"),
-            vec![ledger::debit(money, p.amount), ledger::credit(Account::Receivable, p.amount).party(p.party_id)],
+            vec![
+                ledger::debit(money, p.amount),
+                ledger::credit(Account::Receivable, p.amount).party(p.party_id),
+            ],
         ),
         PaymentDirection::Out => (
             format!("Payment {no}"),
-            vec![ledger::debit(Account::Payable, p.amount).party(p.party_id), ledger::credit(money, p.amount)],
+            vec![
+                ledger::debit(Account::Payable, p.amount).party(p.party_id),
+                ledger::credit(money, p.amount),
+            ],
         ),
     };
-    ledger::post(tx, s, ledger::Entry { date: p.date, ref_type: "payment", ref_id: p.id, narration, lines }).await?;
+    ledger::post(tx, s, ledger::Entry { date: p.date, ref_type: "payment", ref_id: p.id, narration, lines })
+        .await?;
     let details = json!({"payment_no": no, "direction": p.direction, "method": p.method, "amount": p.amount});
     audit::record(tx, s, "payment.created", "payment", p.id, details).await
 }
@@ -122,9 +136,10 @@ async fn allocate(
             .check(a.amount > Decimal::ZERO, field("amount"), "must be above zero")
             .check(out.iter().all(|o| o.0 != a.invoice_id), field("invoice_id"), "is listed twice")
             .finish()?;
-        let due = open.iter().find(|o| o.0 == a.invoice_id).map(|o| o.1).ok_or_else(|| {
-            ApiError::field(field("invoice_id"), "is not an open invoice of this customer")
-        })?;
+        let due =
+            open.iter().find(|o| o.0 == a.invoice_id).map(|o| o.1).ok_or_else(|| {
+                ApiError::field(field("invoice_id"), "is not an open invoice of this customer")
+            })?;
         if a.amount > due {
             return Err(ApiError::field(field("amount"), format!("is more than the {due} still due")));
         }
@@ -144,7 +159,11 @@ pub(crate) async fn create(tx: &mut Tx, s: &Session, input: &PaymentInput) -> Ap
     v.money("amount", input.amount).check(input.amount > Decimal::ZERO, "amount", "must be above zero");
     check_optional(&mut v, "reference", reference.as_deref(), 200);
     check_optional(&mut v, "notes", notes.as_deref(), 2000);
-    v.check(input.allocations.as_ref().is_none_or(|a| a.len() <= MAX_LINES), "allocations", "has too many lines");
+    v.check(
+        input.allocations.as_ref().is_none_or(|a| a.len() <= MAX_LINES),
+        "allocations",
+        "has too many lines",
+    );
     v.finish()?;
     let paid_at = input.paid_at.unwrap_or_else(Utc::now);
     check_instant("paid_at", paid_at)?;

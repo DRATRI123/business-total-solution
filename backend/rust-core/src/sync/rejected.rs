@@ -85,7 +85,8 @@ pub(super) async fn resolve_rejected_mutation(
     if done.rows_affected() == 0 {
         return Err(ApiError::NotFound("unresolved mutation"));
     }
-    audit::record(&mut tx, &s, "sync.rejected_resolved", "sync_mutation", id, json!({"note": b.note.trim()})).await?;
+    audit::record(&mut tx, &s, "sync.rejected_resolved", "sync_mutation", id, json!({"note": b.note.trim()}))
+        .await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }

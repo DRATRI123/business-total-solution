@@ -2,7 +2,9 @@ use axum::{
     extract::State,
     http::{HeaderMap, StatusCode},
 };
-use businessos_contracts::sales::{CreditNote, Invoice, InvoiceSummary, PosSaleInput, PosSaleResult, ReturnRequest};
+use businessos_contracts::sales::{
+    CreditNote, Invoice, InvoiceSummary, PosSaleInput, PosSaleResult, ReturnRequest,
+};
 
 use crate::prelude::*;
 
@@ -59,7 +61,11 @@ async fn list_invoices(
 
 #[utoipa::path(get, path = "/invoices/{id}", tag = "sales", params(("id" = Uuid, Path)),
     responses((status = 200, body = Invoice), (status = "4XX", body = ErrorBody)))]
-async fn get_invoice(State(state): State<AppState>, s: Session, Path(id): Path<Uuid>) -> ApiResult<Json<Invoice>> {
+async fn get_invoice(
+    State(state): State<AppState>,
+    s: Session,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<Invoice>> {
     let mut tx = s.tx(&state).await?;
     Ok(Json(query::get(&mut tx, &s, id).await?))
 }

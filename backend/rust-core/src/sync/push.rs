@@ -6,7 +6,10 @@ use axum::extract::State;
 use businessos_contracts::{
     finance::PaymentInput,
     sales::{OrderInput, PosSaleInput},
-    sync::{Mutation, MutationKind, MutationResult, MutationStatus, NewCustomer, PushRequest, PushResponse, VisitInput},
+    sync::{
+        Mutation, MutationKind, MutationResult, MutationStatus, NewCustomer, PushRequest, PushResponse,
+        VisitInput,
+    },
 };
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -16,7 +19,10 @@ use crate::{
     invoicing::pos,
     payments,
     prelude::*,
-    sales::{self, support::{clamp_instant, text_enum}},
+    sales::{
+        self,
+        support::{clamp_instant, text_enum},
+    },
     visits,
 };
 
@@ -133,7 +139,13 @@ fn strip_nul(v: &Value) -> Value {
     }
 }
 
-async fn store(tx: &mut Tx, s: &Session, device: Option<Uuid>, m: &Mutation, r: &MutationResult) -> ApiResult<()> {
+async fn store(
+    tx: &mut Tx,
+    s: &Session,
+    device: Option<Uuid>,
+    m: &Mutation,
+    r: &MutationResult,
+) -> ApiResult<()> {
     let applied = r.status == MutationStatus::Applied;
     sqlx::query(
         "INSERT INTO sync_mutations (organization_id, mutation_id, user_id, device_id, kind, payload, status, error_code, error_message, result, warnings, client_created_at)
@@ -157,7 +169,12 @@ async fn store(tx: &mut Tx, s: &Session, device: Option<Uuid>, m: &Mutation, r: 
 }
 
 /// Err only for transient failures: the mutation stays undecided.
-async fn decide(state: &AppState, s: &Session, device: Option<Uuid>, m: &Mutation) -> ApiResult<MutationResult> {
+async fn decide(
+    state: &AppState,
+    s: &Session,
+    device: Option<Uuid>,
+    m: &Mutation,
+) -> ApiResult<MutationResult> {
     let mut tx = s.tx(state).await?;
     if let Some(done) = stored(&mut tx, s, m.id).await? {
         return Ok(done);

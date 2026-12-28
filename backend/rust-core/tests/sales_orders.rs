@@ -33,9 +33,14 @@ async fn full_lifecycle_intra_state_with_batches(pool: PgPool) {
     assert_eq!(o["place_of_supply"], "24");
     assert!(o["order_no"].as_str().unwrap().starts_with("ORD/"));
     for (field, want) in [
-        ("subtotal", dec!(1118)), ("discount_total", dec!(100)), ("taxable_total", dec!(1000)),
-        ("cgst_total", dec!(63)), ("sgst_total", dec!(63)), ("igst_total", dec!(0)),
-        ("round_off", dec!(0)), ("grand_total", dec!(1126)),
+        ("subtotal", dec!(1118)),
+        ("discount_total", dec!(100)),
+        ("taxable_total", dec!(1000)),
+        ("cgst_total", dec!(63)),
+        ("sgst_total", dec!(63)),
+        ("igst_total", dec!(0)),
+        ("round_off", dec!(0)),
+        ("grand_total", dec!(1126)),
     ] {
         assert_eq!(d(&o["totals"][field]), want, "{field}");
     }
@@ -56,29 +61,59 @@ async fn full_lifecycle_intra_state_with_batches(pool: PgPool) {
     let (status, again) = app.call("POST", &path, Some(key), None).await;
     assert_eq!((status.as_u16(), &again["id"]), (201, &inv["id"]));
     app.fails("POST", &path, None, 409, "INVALID_STATE").await;
-    let lines: Vec<_> = inv["items"].as_array().unwrap().iter()
-        .map(|l| (l["batch_no"].as_str(), d(&l["quantity"]), d(&l["discount"]), d(&l["taxable"]), d(&l["cgst"]), d(&l["line_total"])))
+    let lines: Vec<_> = inv["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| {
+            (
+                l["batch_no"].as_str(),
+                d(&l["quantity"]),
+                d(&l["discount"]),
+                d(&l["taxable"]),
+                d(&l["cgst"]),
+                d(&l["line_total"]),
+            )
+        })
         .collect();
-    assert_eq!(lines, vec![
-        (Some("SOON"), dec!(4), dec!(40), dec!(360), dec!(21.60), dec!(403.20)),
-        (Some("LATE"), dec!(6), dec!(60), dec!(540), dec!(32.40), dec!(604.80)),
-        (None, dec!(1), dec!(0), dec!(100), dec!(9), dec!(118)),
-    ]);
+    assert_eq!(
+        lines,
+        vec![
+            (Some("SOON"), dec!(4), dec!(40), dec!(360), dec!(21.60), dec!(403.20)),
+            (Some("LATE"), dec!(6), dec!(60), dec!(540), dec!(32.40), dec!(604.80)),
+            (None, dec!(1), dec!(0), dec!(100), dec!(9), dec!(118)),
+        ]
+    );
     assert_eq!(d(&inv["totals"]["grand_total"]), dec!(1126));
     assert_eq!((inv["payment_status"].as_str(), d(&inv["amount_due"])), (Some("unpaid"), dec!(1126)));
-    assert_eq!((inv["buyer"]["name"].as_str(), inv["seller"]["name"].as_str()), (Some("Medico"), Some("Test Pharma")));
+    assert_eq!(
+        (inv["buyer"]["name"].as_str(), inv["seller"]["name"].as_str()),
+        (Some("Medico"), Some("Test Pharma"))
+    );
     let days: chrono::NaiveDate = inv["due_date"].as_str().unwrap().parse().unwrap();
-    assert_eq!((days - inv["invoice_date"].as_str().unwrap().parse::<chrono::NaiveDate>().unwrap()).num_days(), 30);
+    assert_eq!(
+        (days - inv["invoice_date"].as_str().unwrap().parse::<chrono::NaiveDate>().unwrap()).num_days(),
+        30
+    );
     assert_eq!(shop.on_hand(a).await, (dec!(114), dec!(0)));
     for (account, want) in [
-        ("1100", dec!(1126)), ("4000", dec!(-1000)), ("2100", dec!(-63)), ("2101", dec!(-63)), ("2102", dec!(0)),
-        ("5000", dec!(530)), ("1200", dec!(-530)),
+        ("1100", dec!(1126)),
+        ("4000", dec!(-1000)),
+        ("2100", dec!(-63)),
+        ("2101", dec!(-63)),
+        ("2102", dec!(0)),
+        ("5000", dec!(530)),
+        ("1200", dec!(-530)),
     ] {
         assert_eq!(shop.balance(account, None).await, want, "{account}");
     }
 
-    let o = app.post(&format!("/orders/{oid}/dispatch"), json!({"carrier": "DTDC", "tracking_no": " T1 "})).await;
-    assert_eq!((o["status"].as_str(), o["shipment"]["tracking_no"].as_str()), (Some("dispatched"), Some("T1")));
+    let o =
+        app.post(&format!("/orders/{oid}/dispatch"), json!({"carrier": "DTDC", "tracking_no": " T1 "})).await;
+    assert_eq!(
+        (o["status"].as_str(), o["shipment"]["tracking_no"].as_str()),
+        (Some("dispatched"), Some("T1"))
+    );
     let o = app.post(&format!("/orders/{oid}/deliver"), json!({})).await;
     assert_eq!((o["status"].as_str(), o["shipment"]["delivered_at"].is_string()), (Some("delivered"), true));
     assert_eq!(o["invoice_no"], inv["invoice_no"]);
@@ -89,7 +124,10 @@ async fn full_lifecycle_intra_state_with_batches(pool: PgPool) {
     assert_eq!(app.get(&format!("/orders?from={today}&to={today}")).await["total"], 1);
     assert_eq!(app.get("/orders?to=2020-01-01").await["total"], 0);
     assert_eq!(app.get("/orders?page=9").await["total"], 1);
-    assert_eq!(app.get(&format!("/invoices?customer_id={customer}&payment_status=unpaid&from={today}")).await["total"], 1);
+    assert_eq!(
+        app.get(&format!("/invoices?customer_id={customer}&payment_status=unpaid&from={today}")).await["total"],
+        1
+    );
     assert_eq!(app.get("/invoices?payment_status=paid").await["total"], 0);
     app.assert_books_consistent().await;
 }
@@ -106,7 +144,10 @@ async fn inter_state_tax_and_round_off(pool: PgPool) {
     // 99.99 + 5% = 104.99; 99.99 incl. 18% = 84.74 + 15.25
     let t = &inv["totals"];
     assert_eq!(inv["place_of_supply"], "27");
-    assert_eq!((d(&t["taxable_total"]), d(&t["igst_total"]), d(&t["cgst_total"])), (dec!(184.73), dec!(20.25), dec!(0)));
+    assert_eq!(
+        (d(&t["taxable_total"]), d(&t["igst_total"]), d(&t["cgst_total"])),
+        (dec!(184.73), dec!(20.25), dec!(0))
+    );
     assert_eq!((d(&t["round_off"]), d(&t["grand_total"])), (dec!(0.02), dec!(205)));
     assert_eq!(shop.balance("2102", None).await, dec!(-20.25));
     assert_eq!(shop.balance("4900", None).await, dec!(-0.02));
@@ -126,7 +167,11 @@ async fn illegal_transitions_are_refused(pool: PgPool) {
     let act = |name: &str| format!("/orders/{oid}/{name}");
     let refuse = async |actions: &[&str]| {
         for &name in actions {
-            let body = match name { "dispatch" => &ship, "cancel" => &reason, _ => &json!({}) };
+            let body = match name {
+                "dispatch" => &ship,
+                "cancel" => &reason,
+                _ => &json!({}),
+            };
             app.fails("POST", &act(name), Some(body.clone()), 409, "INVALID_STATE").await;
         }
     };
@@ -143,7 +188,11 @@ async fn illegal_transitions_are_refused(pool: PgPool) {
     let oid = id(&shop.order(c, vec![line(a, "1")]).await["id"]);
     app.post(&format!("/orders/{oid}/cancel"), reason.clone()).await;
     for name in ["approve", "invoice", "dispatch", "deliver", "cancel"] {
-        let body = match name { "dispatch" => &ship, "cancel" => &reason, _ => &json!({}) };
+        let body = match name {
+            "dispatch" => &ship,
+            "cancel" => &reason,
+            _ => &json!({}),
+        };
         app.fails("POST", &format!("/orders/{oid}/{name}"), Some(body.clone()), 409, "INVALID_STATE").await;
     }
     let ghost = Uuid::now_v7();
@@ -182,7 +231,8 @@ async fn credit_limit_holds_under_concurrent_approval(pool: PgPool) {
     let blocked = shop.customer("Blocked", "24", None, 0).await;
     let o = id(&shop.order(blocked, vec![line(a, "1")]).await["id"]);
     shop.sql("UPDATE parties SET status = 'blocked' WHERE id = $1", blocked).await;
-    app.fails("POST", &approve(o), Some(json!({"override_credit": true})), 409, "CUSTOMER_NOT_APPROVED").await;
+    app.fails("POST", &approve(o), Some(json!({"override_credit": true})), 409, "CUSTOMER_NOT_APPROVED")
+        .await;
     app.assert_books_consistent().await;
 }
 
@@ -197,7 +247,8 @@ async fn stock_is_reserved_and_released(pool: PgPool) {
     let c = shop.customer("Medico", "24", None, 0).await;
     // Two lines of one variant compete for the same stock, and a failure reserves nothing.
     let o = id(&shop.order(c, vec![line(b, "1"), line(a, "6"), line(a, "5")]).await["id"]);
-    let e = app.fails("POST", &format!("/orders/{o}/approve"), Some(json!({})), 409, "INSUFFICIENT_STOCK").await;
+    let e =
+        app.fails("POST", &format!("/orders/{o}/approve"), Some(json!({})), 409, "INSUFFICIENT_STOCK").await;
     assert!(e["error"]["message"].as_str().unwrap().contains("Tonic: short by 1"), "{e}");
     assert_eq!(shop.on_hand(b).await, (dec!(10), dec!(0)));
 
@@ -250,7 +301,12 @@ async fn price_lists_overrides_and_input_checks(pool: PgPool) {
         sqlx::query("INSERT INTO price_list_items (id, organization_id, price_list_id, variant_id, min_qty, price) VALUES ($1,$2,$3,$4,$5,$6)")
             .bind(Uuid::now_v7()).bind(app.org).bind(list).bind(a).bind(min).bind(price).execute(&mut *tx).await.unwrap();
     }
-    sqlx::query("UPDATE parties SET price_list_id = $1 WHERE id = $2").bind(own).bind(c).execute(&mut *tx).await.unwrap();
+    sqlx::query("UPDATE parties SET price_list_id = $1 WHERE id = $2")
+        .bind(own)
+        .bind(c)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
     tx.commit().await.unwrap();
     let price = async |qty: &str| {
         let q = app.post("/orders/quote", order(c, vec![line(a, qty)])).await;
@@ -270,7 +326,14 @@ async fn price_lists_overrides_and_input_checks(pool: PgPool) {
     };
     mr.post("/orders", with(json!({"unit_price": "90.00", "price_includes_tax": true})).unwrap()).await;
     mr.fails("POST", "/orders", with(json!({"unit_price": "89"})), 403, "FORBIDDEN").await;
-    mr.fails("POST", "/orders", with(json!({"unit_price": "90", "price_includes_tax": false})), 403, "FORBIDDEN").await;
+    mr.fails(
+        "POST",
+        "/orders",
+        with(json!({"unit_price": "90", "price_includes_tax": false})),
+        403,
+        "FORBIDDEN",
+    )
+    .await;
     mr.fails("POST", "/orders", with(json!({"discount_percent": "1"})), 403, "FORBIDDEN").await;
     app.post("/orders", with(json!({"unit_price": "89", "discount_percent": "1"})).unwrap()).await;
 

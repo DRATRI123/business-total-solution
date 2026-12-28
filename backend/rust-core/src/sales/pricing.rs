@@ -76,9 +76,10 @@ impl Customer {
     pub fn require_approved(&self) -> ApiResult<()> {
         match self.status()? {
             PartyStatus::Approved => Ok(()),
-            PartyStatus::Pending => {
-                Err(ApiError::conflict("CUSTOMER_NOT_APPROVED", format!("{} is awaiting approval", self.name)))
-            }
+            PartyStatus::Pending => Err(ApiError::conflict(
+                "CUSTOMER_NOT_APPROVED",
+                format!("{} is awaiting approval", self.name),
+            )),
             PartyStatus::Blocked => {
                 Err(ApiError::conflict("CUSTOMER_NOT_APPROVED", format!("{} is blocked", self.name)))
             }
@@ -277,8 +278,8 @@ pub(crate) async fn price_lines(
             discount_percent: item.discount_percent,
             gst_rate: v.gst_rate,
         };
-        let amounts =
-            gst::compute_line(&input, supply).map_err(|e| ApiError::field(format!("items[{n}]"), e.to_string()))?;
+        let amounts = gst::compute_line(&input, supply)
+            .map_err(|e| ApiError::field(format!("items[{n}]"), e.to_string()))?;
         lines.push(PricedLine {
             variant_id: v.id,
             description: v.name.clone(),

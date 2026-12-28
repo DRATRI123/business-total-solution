@@ -149,7 +149,10 @@ impl Locked {
 
     pub fn refuse(&self, action: &str) -> ApiError {
         let status = self.status.replace('_', " ");
-        ApiError::conflict("INVALID_STATE", format!("order {} is {status} and cannot be {action}", self.order_no))
+        ApiError::conflict(
+            "INVALID_STATE",
+            format!("order {} is {status} and cannot be {action}", self.order_no),
+        )
     }
 }
 
@@ -174,7 +177,12 @@ pub(crate) async fn set_status(tx: &mut Tx, id: Uuid, status: OrderStatus) -> Ap
     Ok(())
 }
 
-pub(crate) async fn approve(tx: &mut Tx, s: &Session, id: Uuid, req: &ApproveOrderRequest) -> ApiResult<Order> {
+pub(crate) async fn approve(
+    tx: &mut Tx,
+    s: &Session,
+    id: Uuid,
+    req: &ApproveOrderRequest,
+) -> ApiResult<Order> {
     s.require("orders.approve")?;
     if req.override_credit {
         s.require("orders.override_credit")?;
@@ -200,11 +208,13 @@ pub(crate) async fn approve(tx: &mut Tx, s: &Session, id: Uuid, req: &ApproveOrd
     if !req.override_credit {
         customer.require_credit(tx, order.grand_total).await?;
     }
-    sqlx::query("UPDATE sales_orders SET status = 'approved', approved_by = $2, approved_at = now() WHERE id = $1")
-        .bind(id)
-        .bind(s.user_id)
-        .execute(&mut **tx)
-        .await?;
+    sqlx::query(
+        "UPDATE sales_orders SET status = 'approved', approved_by = $2, approved_at = now() WHERE id = $1",
+    )
+    .bind(id)
+    .bind(s.user_id)
+    .execute(&mut **tx)
+    .await?;
     let date = today(tx).await?;
     stock::reserve_order(tx, s, id, date).await?;
     let details = json!({"order_no": order.order_no, "override_credit": req.override_credit});
@@ -255,7 +265,10 @@ pub(crate) async fn dispatch(tx: &mut Tx, s: &Session, id: Uuid, req: &DispatchR
     .fetch_one(&mut **tx)
     .await?;
     if !goods_left {
-        return Err(ApiError::conflict("INVALID_STATE", format!("order {} was returned in full", order.order_no)));
+        return Err(ApiError::conflict(
+            "INVALID_STATE",
+            format!("order {} was returned in full", order.order_no),
+        ));
     }
     sqlx::query(
         "INSERT INTO shipments (id, organization_id, order_id, carrier, tracking_no, created_by) VALUES ($1,$2,$3,$4,$5,$6)",
@@ -278,7 +291,10 @@ pub(crate) async fn deliver(tx: &mut Tx, s: &Session, id: Uuid) -> ApiResult<Ord
     s.require("orders.fulfil")?;
     let order = lock(tx, s, id).await?;
     order.require_status(OrderStatus::Dispatched, "delivered")?;
-    sqlx::query("UPDATE shipments SET delivered_at = now() WHERE order_id = $1").bind(id).execute(&mut **tx).await?;
+    sqlx::query("UPDATE shipments SET delivered_at = now() WHERE order_id = $1")
+        .bind(id)
+        .execute(&mut **tx)
+        .await?;
     set_status(tx, id, OrderStatus::Delivered).await?;
     audit::record(tx, s, "order.delivered", "order", id, json!({"order_no": order.order_no})).await?;
     query::load(tx, id).await
