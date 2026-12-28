@@ -4488,7 +4488,7 @@
       },
       "CustomerType": {
         "type": "string",
-        "enum": ["Consumer", "Retailer", "Wholesaler", "Distributor", "Dealer", "Doctor", "Institution"]
+        "enum": ["consumer", "retailer", "wholesaler", "distributor", "dealer", "doctor", "institution"]
       },
       "DashboardSummary": {
         "type": "object",
@@ -5068,7 +5068,7 @@
       "InvoicePaymentStatus": {
         "type": "string",
         "description": "Derived from settlement: unpaid / partial / paid, and overdue when past due and not paid.",
-        "enum": ["Unpaid", "Partial", "Paid", "Overdue"]
+        "enum": ["unpaid", "partial", "paid", "overdue"]
       },
       "InvoiceSummary": {
         "type": "object",
@@ -5194,14 +5194,14 @@
       "MovementKind": {
         "type": "string",
         "enum": [
-          "Opening",
-          "Purchase",
-          "Sale",
-          "SaleReturn",
-          "PurchaseReturn",
-          "TransferOut",
-          "TransferIn",
-          "Adjustment"
+          "opening",
+          "purchase",
+          "sale",
+          "sale_return",
+          "purchase_return",
+          "transfer_out",
+          "transfer_in",
+          "adjustment"
         ]
       },
       "Mutation": {
@@ -5228,7 +5228,7 @@
       "MutationKind": {
         "type": "string",
         "description": "Payload types: OrderInput, PosSaleInput (with `offline`), PaymentInput, VisitInput, NewCustomer.\nPayload `id` must be set and is the id of the created record.",
-        "enum": ["OrderCreate", "PosSaleCreate", "PaymentCreate", "VisitCreate", "CustomerCreate"]
+        "enum": ["order.create", "pos_sale.create", "payment.create", "visit.create", "customer.create"]
       },
       "MutationResult": {
         "type": "object",
@@ -5270,7 +5270,7 @@
       },
       "MutationStatus": {
         "type": "string",
-        "enum": ["Applied", "Rejected"]
+        "enum": ["applied", "rejected"]
       },
       "NewCustomer": {
         "allOf": [
@@ -5555,7 +5555,7 @@
       },
       "OrderStatus": {
         "type": "string",
-        "enum": ["PendingApproval", "Approved", "Invoiced", "Dispatched", "Delivered", "Cancelled"]
+        "enum": ["pending_approval", "approved", "invoiced", "dispatched", "delivered", "cancelled"]
       },
       "OrderSummary": {
         "type": "object",
@@ -6968,7 +6968,7 @@
       },
       "PartyStatus": {
         "type": "string",
-        "enum": ["Pending", "Approved", "Blocked"]
+        "enum": ["pending", "approved", "blocked"]
       },
       "Payment": {
         "type": "object",
@@ -7029,7 +7029,7 @@
       },
       "PaymentDirection": {
         "type": "string",
-        "enum": ["In", "Out"]
+        "enum": ["in", "out"]
       },
       "PaymentInput": {
         "type": "object",
@@ -7074,7 +7074,7 @@
       },
       "PaymentMethod": {
         "type": "string",
-        "enum": ["Cash", "Upi", "Card", "BankTransfer", "Cheque"]
+        "enum": ["cash", "upi", "card", "bank_transfer", "cheque"]
       },
       "PosSaleInput": {
         "type": "object",
@@ -7568,7 +7568,7 @@
       },
       "PurchaseOrderStatus": {
         "type": "string",
-        "enum": ["Ordered", "PartiallyReceived", "Received", "Cancelled"]
+        "enum": ["ordered", "partially_received", "received", "cancelled"]
       },
       "PushRequest": {
         "type": "object",
@@ -8227,7 +8227,7 @@
       },
       "SyncEntity": {
         "type": "string",
-        "enum": ["CatalogItem", "Customer", "PriceList", "PriceListItem", "Warehouse"]
+        "enum": ["catalog_item", "customer", "price_list", "price_list_item", "warehouse"]
       },
       "Territory": {
         "type": "object",

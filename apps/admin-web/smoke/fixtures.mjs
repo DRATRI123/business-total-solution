@@ -2,9 +2,6 @@ import { readFileSync } from "node:fs";
 
 const spec = JSON.parse(readFileSync(new URL("../../../packages/api-client/openapi.json", import.meta.url), "utf8"));
 
-// The export names enum values as in Rust, see packages/api-client/scripts/gen-api.mjs.
-const snake = (v) => v.replace(/(?<=[a-z])([A-Z])/g, "_$1").toLowerCase();
-
 /** Fails when a mocked body does not match the published schema, so the mocks cannot drift from the contract. */
 export function conform(name, value) {
   const problems = [];
@@ -15,7 +12,7 @@ export function conform(name, value) {
     for (const part of schema.allOf ?? []) walk(part, v, at);
     const types = [schema.type ?? []].flat();
     if (v === null) return types.includes("null") || !types.length || problems.push(`${at} is null`);
-    if (schema.enum && !schema.enum.some((e) => e === v || snake(e) === v)) problems.push(`${at} is ${v}`);
+    if (schema.enum && !schema.enum.includes(v)) problems.push(`${at} is ${v}`);
     if (types.includes("string") && typeof v !== "string") problems.push(`${at} is not a string`);
     if (types.includes("integer") && !Number.isInteger(v)) problems.push(`${at} is not an integer`);
     if (types.includes("boolean") && typeof v !== "boolean") problems.push(`${at} is not a boolean`);

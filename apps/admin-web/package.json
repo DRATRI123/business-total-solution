@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc -p .",
-    "smoke": "node smoke/smoke.mjs"
+    "smoke": "node smoke/smoke.mjs",
+    "smoke:live": "node smoke/live.mjs"
   },
   "dependencies": {
     "@businessos/api-client": "workspace:*",
