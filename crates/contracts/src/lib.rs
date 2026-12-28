@@ -9,8 +9,9 @@ macro_rules! dto {
         pub struct $n { $($body)* }
     )*};
 }
+// `$s:tt`, not `literal`: utoipa silently ignores a serde rename whose value arrives as a captured literal.
 macro_rules! text_enum {
-    ($($(#[$m:meta])* pub enum $n:ident { $($v:ident = $s:literal),* $(,)? })*) => {$(
+    ($($(#[$m:meta])* pub enum $n:ident { $($v:ident = $s:tt),* $(,)? })*) => {$(
         $(#[$m])*
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
         pub enum $n { $(#[serde(rename = $s)] $v),* }
@@ -40,3 +41,33 @@ pub mod sales;
 pub mod sync;
 
 pub use businessos_domain::{channel::Channel, pricing::PriceSource};
+
+#[cfg(test)]
+mod tests {
+    use utoipa::PartialSchema;
+
+    /// The exported specification must list the values that are really sent.
+    #[test]
+    fn enum_schemas_use_wire_values() {
+        macro_rules! check { ($($t:path),* $(,)?) => {$({
+            let schema = serde_json::to_value(<$t>::schema()).unwrap();
+            let sent: Vec<_> = <$t>::ALL.iter().map(|v| serde_json::to_value(v).unwrap()).collect();
+            let names: Vec<_> = <$t>::ALL.iter().map(|v| v.as_str()).collect();
+            assert_eq!(schema["enum"], serde_json::json!(sent), stringify!($t));
+            assert_eq!(sent, names, stringify!($t));
+        })*}; }
+        check!(
+            crate::parties::CustomerType,
+            crate::parties::PartyStatus,
+            crate::inventory::MovementKind,
+            crate::purchasing::PurchaseOrderStatus,
+            crate::sales::OrderStatus,
+            crate::sales::InvoicePaymentStatus,
+            crate::finance::PaymentMethod,
+            crate::finance::PaymentDirection,
+            crate::sync::MutationKind,
+            crate::sync::MutationStatus,
+            crate::sync::SyncEntity,
+        );
+    }
+}
