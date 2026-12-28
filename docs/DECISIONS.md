@@ -1,0 +1,13 @@
+# Decisions
+
+| # | Decision | Why |
+|---|---|---|
+| 1 | The "previously supplied BusinessOS specification" was not in the repository. The master prompt is the requirements source. | Supply the document and the board will be reconciled against it. |
+| 2 | Contracts are Rust types, not hand-written OpenAPI. | One definition compiled into server and offline client, generated for TypeScript. Drift fails the build. |
+| 3 | Row level security plus composite foreign keys. | A forgotten `WHERE` cannot leak another tenant's data. |
+| 4 | Double-entry journal from day one; customer and supplier ledgers are views of it. | Ledgers cannot disagree with accounts. |
+| 5 | MR app, POS and desktop are one Tauri application whose screens follow the user's permissions, not three. | Same offline engine and UI; Tauri builds desktop and Android from one project. |
+| 6 | Offline POS bills are accepted even when stock is short. | The goods have already left the shop; refusing would falsify stock and tax records. |
+| 7 | GST rates are data on products, not constants. | Rates change by notification. |
+| 8 | No Redis and no Go service yet. | Nothing needs them (see scaling limits in ARCHITECTURE.md). |
+| 9 | Goods receipt also books the supplier bill. | Matches how small distributors work; split later if bills arrive separately. |

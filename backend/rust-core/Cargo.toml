@@ -1,0 +1,40 @@
+[package]
+name = "businessos-server"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+name = "businessos_server"
+
+[[bin]]
+name = "businessos-server"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1.0.105"
+argon2 = "0.6.0"
+axum = { version = "0.8.9", features = ["macros"] }
+businessos-contracts.workspace = true
+businessos-domain.workspace = true
+chrono.workspace = true
+jsonwebtoken = { version = "12.0.0", features = ["rust_crypto"] }
+rand = "0.10.5"
+rust_decimal.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.11.3"
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "chrono", "rust_decimal", "json", "migrate", "macros"] }
+thiserror.workspace = true
+tokio = { version = "1.55.1", features = ["full"] }
+tower = "0.5.3"
+tower-http = { version = "0.7.1", features = ["trace", "cors", "limit", "set-header", "request-id", "timeout"] }
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter", "json"] }
+utoipa.workspace = true
+utoipa-axum = "0.3.0"
+uuid.workspace = true
+
+[dev-dependencies]
+http-body-util = "0.1.5"
+tower = { version = "0.5.3", features = ["util"] }
