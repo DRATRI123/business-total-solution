@@ -97,7 +97,9 @@ impl From<sqlx::Error> for ApiError {
         let constraint = db.constraint().unwrap_or("").to_owned();
         match db.code().as_deref() {
             Some("23505") => Self::conflict("DUPLICATE", format!("already exists ({constraint})")),
-            Some("23503") => Self::invalid(format!("refers to a record that does not exist or is in use ({constraint})")),
+            Some("23503") => {
+                Self::invalid(format!("refers to a record that does not exist or is in use ({constraint})"))
+            }
             Some("23514") => Self::invalid(format!("violates {constraint}")),
             Some("22003") => Self::invalid("a number is out of range"),
             Some("22021") => Self::invalid("text contains an unsupported character"),

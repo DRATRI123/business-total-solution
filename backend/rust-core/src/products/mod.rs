@@ -1,5 +1,9 @@
+mod catalog;
+mod categories;
+mod items;
+
 use crate::prelude::*;
 
 pub fn router() -> OpenApiRouter<AppState> {
-    OpenApiRouter::new()
+    items::router().merge(categories::router()).merge(catalog::router())
 }

@@ -12,8 +12,9 @@ use crate::{
 
 pub const REFRESH_DAYS: i64 = 30;
 const ACCESS_MINUTES: i64 = 15;
-/// Two browser tabs may refresh with the same cookie at the same moment.
-const REUSE_GRACE_SECONDS: i64 = 10;
+/// Two browser tabs may refresh at the same moment, and a phone on a poor network retries when
+/// the reply was lost.
+const REUSE_GRACE_SECONDS: i64 = 60;
 
 #[derive(Serialize, Deserialize)]
 pub struct Claims {
@@ -116,10 +117,11 @@ async fn revoke_family(tx: &mut Tx, family: Uuid) -> ApiResult<()> {
 }
 
 pub async fn revoke_by_token(tx: &mut Tx, token: &str) -> ApiResult<()> {
-    let family: Option<Uuid> = sqlx::query_scalar("SELECT family_id FROM refresh_tokens WHERE token_hash = $1")
-        .bind(digest(token))
-        .fetch_optional(&mut **tx)
-        .await?;
+    let family: Option<Uuid> =
+        sqlx::query_scalar("SELECT family_id FROM refresh_tokens WHERE token_hash = $1")
+            .bind(digest(token))
+            .fetch_optional(&mut **tx)
+            .await?;
     match family {
         Some(f) => revoke_family(tx, f).await,
         None => Ok(()),
