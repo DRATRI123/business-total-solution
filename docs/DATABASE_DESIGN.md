@@ -7,6 +7,7 @@ PostgreSQL 16. Migrations: `database/migrations` (owner: Agent 02 / orchestrator
 - **Append-only by trigger**: stock_movements, journal_entries, journal_lines, payments, payment_allocations, invoice_items,
   credit_notes(+items), goods_receipts(+items), audit_log. `invoices` allow only `amount_settled` to change.
 - `stock_balances` is a projection of `stock_movements` and active `stock_reservations`.
+  Its `value` is what the balance stands for in the Inventory account.
 - A deferred trigger rejects unbalanced journal entries at commit.
 - `sync_changes` is filled by triggers on master data.
 

@@ -19,3 +19,5 @@
 | 15 | One closing date per organization, checked in `ledger::post`; 31 days of backdating without `accounting.read`. Affects agents 04, 05, 06, 07. | A closed period must not change; tills and field staff still need time to sync. |
 | 16 | Pull cursors also carry the readable entities (`epoch:txid:seq:entities`); extends decision 10. | Newly granted records are older than the cursor and would never arrive. |
 | 17 | Offline bills that differ from the server are booked and written to the audit log, not refused. | The goods have left the shop; a refused bill would leave stock and cash wrong. |
+| 18 | Stock balances store their book value; `kernel::stock` takes and returns amounts, not unit costs. Affects agents 04, 05, 06. | Rounding per movement left value on empty shelves and hid real differences between stock and ledger. |
+| 19 | Migration 0007 was changed after it was pushed to the pull request, before anything was deployed. A development database that already has it must be created again. | As pushed, it stopped on databases with repeated supplier invoices. From the first release on, migrations are never edited. |

@@ -138,8 +138,8 @@ class Org:
             await conn.execute(
                 "INSERT INTO sales_orders (id, organization_id, order_no, channel, customer_id, warehouse_id, status,"
                 " place_of_supply, subtotal, discount_total, taxable_total, cgst_total, sgst_total, igst_total,"
-                " round_off, grand_total, created_by)"
-                " VALUES (%s,%s,%s,'retail',%s,%s,'invoiced','27',%s,%s,%s,%s,%s,%s,0,%s,%s)",
+                " round_off, grand_total, created_by, seller_registered)"
+                " VALUES (%s,%s,%s,'retail',%s,%s,'invoiced','27',%s,%s,%s,%s,%s,%s,0,%s,%s,true)",
                 (order, self.id, f"SO{n}", customer, self.warehouse, *zero, Decimal(total), self.user),
             )
             await conn.execute(
@@ -164,7 +164,8 @@ class Org:
             await conn.execute(
                 "INSERT INTO invoice_items (id, organization_id, invoice_id, line_no, variant_id, description,"
                 " quantity, unit_price, price_includes_tax, discount_percent, gst_rate, discount, taxable, cgst,"
-                " sgst, igst, line_total) VALUES (%s,%s,%s,1,%s,'x',%s,1,true,0,12,0,0,0,0,0,%s)",
+                " sgst, igst, line_total, cost, sold_short)"
+                " VALUES (%s,%s,%s,1,%s,'x',%s,1,true,0,12,0,0,0,0,0,%s,0,false)",
                 (line, self.id, invoice, variant, Decimal(quantity), Decimal(total)),
             )
         return line
@@ -195,7 +196,8 @@ class Org:
             )
             await conn.execute(
                 "INSERT INTO credit_note_items (id, organization_id, credit_note_id, invoice_item_id, quantity,"
-                " restock, taxable, cgst, sgst, igst, line_total) VALUES (%s,%s,%s,%s,%s,true,0,0,0,0,%s)",
+                " restock, taxable, cgst, sgst, igst, line_total, cost)"
+                " VALUES (%s,%s,%s,%s,%s,true,0,0,0,0,%s,0)",
                 (uuid7(), self.id, note, line, Decimal(quantity), Decimal(total)),
             )
 
