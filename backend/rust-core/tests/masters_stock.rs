@@ -567,3 +567,23 @@ async fn no_input_credit_from_unregistered_suppliers(pool: PgPool) {
     assert_eq!((&grn["cgst_total"], &grn["grand_total"]), (&json!("0"), &json!("500.00")));
     app.assert_books_consistent().await;
 }
+
+#[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
+async fn a_used_warehouse_cannot_move_to_another_state(pool: PgPool) {
+    let f = fixture(pool).await;
+    let wh = |state: &str| json!({"code": "NEW", "name": "New", "state_code": state, "gstin": null, "address": null, "is_default": false, "is_active": true});
+    let id = f.app.post("/warehouses", wh("24")).await["id"].as_str().unwrap().to_owned();
+    f.app.put(&format!("/warehouses/{id}"), wh("27")).await;
+    f.app.put(&format!("/warehouses/{id}"), wh("24")).await;
+    let product = f.app.post("/products", json!({"name": "Oil", "gst_rate": "5", "unit": "pcs", "track_batches": false,
+        "is_active": true, "variants": [{"sku": "OIL", "name": "", "sale_price": "10", "sale_price_includes_tax": true,
+        "purchase_price": "5", "reorder_level": "0", "is_active": true}]})).await;
+    f.app
+        .post(
+            "/stock/adjustments",
+            json!({"warehouse_id": id, "opening": true, "reason": "opening",
+        "lines": [{"variant_id": product["variants"][0]["id"], "quantity": "1"}]}),
+        )
+        .await;
+    f.app.fails("PUT", &format!("/warehouses/{id}"), Some(wh("27")), 409, "INVALID_STATE").await;
+}

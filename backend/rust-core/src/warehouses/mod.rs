@@ -125,11 +125,29 @@ async fn update_warehouse(
     if b.is_default {
         take_default(&mut tx, id).await?;
     }
-    let was_default: bool = sqlx::query_scalar("SELECT is_default FROM warehouses WHERE id = $1 FOR UPDATE")
+    let (was_default, old_state): (bool, String) =
+        sqlx::query_as("SELECT is_default, state_code FROM warehouses WHERE id = $1 FOR UPDATE")
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(ApiError::NotFound("warehouse"))?;
+    if old_state != b.state_code {
+        // The state decides CGST/SGST or IGST on everything already recorded here.
+        let in_use: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM stock_movements WHERE warehouse_id = $1)
+                 OR EXISTS (SELECT 1 FROM sales_orders WHERE warehouse_id = $1)
+                 OR EXISTS (SELECT 1 FROM purchase_orders WHERE warehouse_id = $1)",
+        )
         .bind(id)
-        .fetch_optional(&mut *tx)
-        .await?
-        .ok_or(ApiError::NotFound("warehouse"))?;
+        .fetch_one(&mut *tx)
+        .await?;
+        if in_use {
+            return Err(ApiError::conflict(
+                "INVALID_STATE",
+                "this warehouse already has stock or orders; create a new warehouse for the other state",
+            ));
+        }
+    }
     if was_default && !b.is_default {
         return Err(ApiError::conflict("INVALID_STATE", "make another warehouse the default instead"));
     }
