@@ -102,7 +102,8 @@ impl From<sqlx::Error> for ApiError {
             }
             Some("23514") => Self::invalid(format!("violates {constraint}")),
             Some("22003") => Self::invalid("a number is out of range"),
-            Some("22021") => Self::invalid("text contains an unsupported character"),
+            Some("22008") => Self::invalid("a date is out of range"),
+            Some("22021" | "22P05") => Self::invalid("text contains an unsupported character"),
             // serialization failure, deadlock, lock timeout
             Some("40001" | "40P01" | "55P03") => Self::conflict("RETRY", "busy, please retry"),
             _ => Self::Internal(e.into()),

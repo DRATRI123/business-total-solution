@@ -23,6 +23,9 @@ dto! {
         /// Any discount above zero needs `orders.override_price` (POS: `pos.sell`).
         #[serde(default)]
         pub discount_percent: Decimal,
+        /// Rate printed on an offline bill; only read together with `offline`.
+        #[serde(default)]
+        pub gst_rate: Option<Decimal>,
     }
     pub struct OrderInput {
         /// Client-generated so retries and offline records stay identical.
@@ -220,7 +223,10 @@ dto! {
         pub cgst_total: Decimal,
         pub sgst_total: Decimal,
         pub igst_total: Decimal,
+        pub round_off: Decimal,
         pub grand_total: Decimal,
+        /// Taken off the invoice; the rest became customer advance.
+        pub settled_on_invoice: Decimal,
         pub created_at: DateTime<Utc>,
     }
 

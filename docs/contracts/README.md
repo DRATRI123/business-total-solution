@@ -98,6 +98,8 @@ A user can never grant permissions they do not hold, edit a system role, or remo
 |---|---|---|
 | GET `/payments?direction=&party_id=&method=` | Page\<Payment\> | payments.read |
 | POST `/payments` | PaymentInput → Payment | payments.create (direction `out` also needs purchases.write or accounting.read) |
+| GET `/customers/{id}/advance` (A05) | CustomerAdvance | payments.read |
+| POST `/customers/{id}/apply-advance` (A05) | ApplyAdvanceRequest → ApplyAdvanceResult | payments.create |
 | GET `/accounting/trial-balance?as_of=` | TrialBalance | accounting.read |
 | GET `/reports/dashboard?from=&to=` | DashboardSummary | reports.read |
 | GET `/reports/gst-summary?from=&to=` | GstSummary | reports.read |
@@ -108,6 +110,7 @@ A user can never grant permissions they do not hold, edit a system role, or remo
 |---|---|---|
 | GET `/visits?user_id=&customer_id=&from=&to=`; POST | VisitInput → Visit | visits.create (own only without visits.read_all) |
 | GET, POST `/sync/devices` | DeviceInput → Device (GET: array) | pos.sell |
+| PUT `/sync/devices/{id}` | DeviceUpdate → Device | sync.manage |
 | POST `/sync/push` | PushRequest → PushResponse | per mutation, same as the online route |
 | GET `/sync/pull?cursor=&limit=` | PullResponse | products.read; entities the caller may not read are omitted |
 | GET `/sync/stock?warehouse_id=` | array of StockLevel | inventory.read |
