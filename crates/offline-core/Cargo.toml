@@ -28,7 +28,9 @@ webpki-root-certs = "1"
 [dev-dependencies]
 axum = "0.8.9"
 businessos-domain.workspace = true
+businessos-server = { path = "../../backend/rust-core" }
 chrono.workspace = true
 chrono-tz = "0.10"
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "uuid", "rust_decimal", "migrate", "macros"] }
 tempfile = "3"
 tokio = { version = "1.55.1", features = ["full", "test-util"] }
