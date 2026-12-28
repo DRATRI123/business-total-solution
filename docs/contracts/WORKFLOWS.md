@@ -42,12 +42,23 @@ states is a taxable supply between two registrations and is refused until transf
 
 **Without a registration** (no GSTIN of the warehouse, nor of the organization in the same state) sales carry 0% GST, and
 GST paid on purchases is not input credit but part of the goods' cost (`gst::sale_rate`, `gst::registration`). An order
-keeps the rate it was created with. Offline tills learn of a changed GSTIN when their session renews, within about 15
+is priced with the registration at that moment; if the seller gets or loses its GSTIN before approval or invoicing, both
+are refused (409 INVALID_STATE) and the order must be entered again. Offline tills learn of a changed GSTIN when their session renews, within about 15
 minutes of being online; until then their bills are accepted with a warning about the rate.
+
+## Closed periods and back dates
+`PUT /accounting/closed-period` closes the books up to a date. `ledger::post` refuses any entry on or before it (409
+PERIOD_CLOSED), offline bills included, so tills must be synced before a period is closed. Without `accounting.read`,
+receipts and offline bills can be dated back at most 31 days.
+
+An offline bill that differs from the server (price, GST rate, stock, credit) is still booked, because the goods are gone.
+The differences are returned as warnings and recorded in the audit log as `offline_bill.accepted_with_differences`. A bill
+number more than 10,000 beyond the till's last known one is refused.
 
 ## Journal postings (`ref_type`, unique per document)
 | Document | Debit | Credit |
 |---|---|---|
+| Goods received after they were sold (`shortfall_cost`): (real cost - cost used) x quantity covered; reversed when negative | Cost of goods | Inventory |
 | `goods_receipt` | Inventory (taxable), Input GST (added to Inventory without a registration) | Payable [supplier] |
 | `invoice` | Receivable [customer] | Sales (taxable), Output GST, Round off |
 | `invoice_cogs` | Cost of goods (qty × average cost) | Inventory |

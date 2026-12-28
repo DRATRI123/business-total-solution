@@ -136,7 +136,7 @@ pub(crate) async fn create(
 
     let id = Uuid::now_v7();
     lines.sort_by_key(|l| l.0);
-    let mut cost = Decimal::ZERO;
+    let (mut cost, mut shortfall) = (Decimal::ZERO, Decimal::ZERO);
     for (index, r, _) in lines.iter().filter(|l| l.1.restock) {
         let i = &items[*index];
         let key =
@@ -147,7 +147,7 @@ pub(crate) async fn create(
             ref_id: id,
             reason: Some(req.reason.trim()),
         };
-        stock::receive(tx, s, key, r.quantity, i.unit_cost, source).await?;
+        shortfall += stock::receive(tx, s, key, r.quantity, i.unit_cost, source).await?;
         cost += round2(r.quantity * i.unit_cost);
     }
 
@@ -220,6 +220,7 @@ pub(crate) async fn create(
         lines: vec![debit(Account::Inventory, cost), credit(Account::CostOfGoods, cost)],
     };
     ledger::post(tx, s, restocked).await?;
+    stock::post_shortfall_cost(tx, s, date, (id, &no), shortfall).await?;
     let details = json!({"credit_note_no": no, "invoice_id": invoice_id, "grand_total": grand_total, "reason": req.reason.trim()});
     audit::record(tx, s, "credit_note.created", "credit_note", id, details).await?;
     query::load_credit_note(tx, id).await

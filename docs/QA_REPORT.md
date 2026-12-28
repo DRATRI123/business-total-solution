@@ -3,10 +3,21 @@
 Independent review by agent 10, 2026-12-28, of `claude/happy-brown-csdix8` at `fb6e7d7` (including decision 14).
 Scope: Rust server, shared crates, offline engine, marketing service, migrations, deployment files. Not the web app.
 
-**Verdict: not ready for real books or a public server.** Tenant isolation, permissions, arithmetic and synchronization held
+## Status after the fixes
+
+All eleven defects and PERF-1/PERF-2 were fixed by agent 00 after this review, and every test named below now passes. The
+fixes have **not** been reviewed by a second agent, and the performance figures were not measured again. Still open:
+
+- QA-03, QA-04: tills are not bound to users, so any cashier can still send a bill for another till. Wrong prices are booked
+  and recorded in the audit log; there is no review screen for them yet.
+- PERF-3 and the points under "Low", except `statement_timeout` (now 60 seconds).
+
+The rest of this document is the report as delivered.
+
+**Verdict at the time of review: not ready for real books or a public server.** Tenant isolation, permissions, arithmetic and synchronization held
 up. Ten defects are open; six are high. Each has a test that asserts the correct behaviour and therefore fails.
 
-## Open defects
+## Defects found
 
 Run one with `cargo test -p businessos-server --test <file> <test>`; QA-09 with `-p businessos-offline-core`. Paths are
 relative to `backend/rust-core`.

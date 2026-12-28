@@ -48,7 +48,7 @@ async fn failed_logins_are_counted_whatever_the_spelling_or_header(pool: PgPool)
 
 /// Attempts that arrive together must share the limit of ten.
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
-/// Open defect QA-01: the limiter counts a failure only after the slow hash, so parallel guesses all pass.
+/// Was defect QA-01: the limiter counts a failure only after the slow hash, so parallel guesses all pass.
 async fn parallel_logins_share_the_limit(pool: PgPool) {
     let a = TestApp::new(pool).await;
     let tries = (0..60).map(|n| {
@@ -202,7 +202,7 @@ async fn other_origins_get_no_access(pool: PgPool) {
 
 /// Logging out while a refresh is under way must not leave a working session behind.
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
-/// Open defect QA-08: revoking a session family misses a token that a concurrent refresh is just issuing.
+/// Was defect QA-08: revoking a session family misses a token that a concurrent refresh is just issuing.
 async fn logout_racing_a_refresh(pool: PgPool) {
     let a = TestApp::new(pool).await;
     let mut survived = 0;

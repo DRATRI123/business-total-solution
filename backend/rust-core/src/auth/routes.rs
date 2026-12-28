@@ -254,11 +254,11 @@ async fn login(
 ) -> ApiResult<Response> {
     let email = b.email.trim().to_lowercase();
     let (by_email, by_ip) = (format!("e:{email}"), format!("i:{ip}"));
-    state.login_limiter.check(&by_email, 10)?;
-    state.login_limiter.check(&by_ip, 100)?;
     if b.password.len() > 1024 {
         return Err(ApiError::Unauthorized);
     }
+    state.login_limiter.take(&by_ip, 100)?;
+    state.login_limiter.take(&by_email, 10)?;
     let mut tx = state.db.auth_scope().await?;
     let row: Option<(Uuid, Uuid, String)> = sqlx::query_as(
         "SELECT id, organization_id, password_hash FROM users WHERE lower(email) = $1 AND is_active",
@@ -269,14 +269,23 @@ async fn login(
     drop(tx);
     let hash = row.as_ref().map(|r| r.2.clone());
     let ok = verify_password(b.password, hash).await?;
-    let Some((user, org, _)) = row.filter(|_| ok) else {
-        state.login_limiter.fail(&by_email);
-        state.login_limiter.fail(&by_ip);
+    let Some((user, org, checked)) = row.filter(|_| ok) else {
         return Err(ApiError::Unauthorized);
     };
     state.login_limiter.clear(&by_email);
+    state.login_limiter.give_back(&by_ip);
     let mut tx = state.db.tenant(org).await?;
-    sqlx::query("UPDATE users SET last_login_at = now() WHERE id = $1").bind(user).execute(&mut *tx).await?;
+    // The password may have been changed, or the user deactivated, since it was checked.
+    let current = sqlx::query(
+        "UPDATE users SET last_login_at = now() WHERE id = $1 AND password_hash = $2 AND is_active",
+    )
+    .bind(user)
+    .bind(checked)
+    .execute(&mut *tx)
+    .await?;
+    if current.rows_affected() == 0 {
+        return Err(ApiError::Unauthorized);
+    }
     let refresh = tokens::issue_refresh(&mut tx, org, user, Uuid::now_v7()).await?;
     let me = load_me(&mut tx, org, user).await?;
     tx.commit().await?;

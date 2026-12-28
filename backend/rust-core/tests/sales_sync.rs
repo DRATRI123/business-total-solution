@@ -80,6 +80,7 @@ async fn a_field_day_is_applied_in_order_and_once(pool: PgPool) {
     assert_eq!(codes(&stolen), ["IDEMPOTENCY_MISMATCH"]);
     assert!(stolen[0]["record_id"].is_null() && stolen[0]["document_no"].is_null());
     shop.app.assert_books_consistent().await;
+    shop.app.assert_stock_value_booked().await;
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
@@ -102,6 +103,7 @@ async fn concurrent_pushes_apply_once(pool: PgPool) {
     assert_eq!(shop.balance("1100", Some(c)).await, dec!(-50));
     assert_eq!(shop.count("SELECT count(*) FROM sync_mutations").await, 2);
     shop.app.assert_books_consistent().await;
+    shop.app.assert_stock_value_booked().await;
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
@@ -184,6 +186,7 @@ async fn transient_failure_stops_the_batch_without_a_verdict(pool: PgPool) {
     assert_eq!(shop.count("SELECT count(*) FROM sync_mutations").await, 1);
     assert_eq!(codes(&push(&shop.app, &batch).await), ["applied"; 3]);
     shop.app.assert_books_consistent().await;
+    shop.app.assert_stock_value_booked().await;
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
@@ -194,10 +197,11 @@ async fn offline_bills_through_sync(pool: PgPool) {
     let till = cashier.post("/sync/devices", json!({"name": "Counter 1"})).await;
     let second = cashier.post("/sync/devices", json!({"name": "Counter 2"})).await;
     assert_eq!(second["code"], "P02");
-    let no = document_no("P01", "2026-06-01".parse().unwrap(), 1);
+    let day = chrono::Utc::now().date_naive() - chrono::Duration::days(2);
+    let no = document_no("P01", day, 1);
     let bill = |total: &str| {
         let item = json!({"variant_id": a, "quantity": "1", "unit_price": "110", "price_includes_tax": true});
-        let offline = json!({"device_id": till["id"], "invoice_no": no, "billed_at": "2026-06-01T10:00:00Z", "grand_total": total});
+        let offline = json!({"device_id": till["id"], "invoice_no": no, "billed_at": format!("{day}T10:00:00Z"), "grand_total": total});
         mutation(
             "pos_sale.create",
             with_id(
@@ -223,6 +227,7 @@ async fn offline_bills_through_sync(pool: PgPool) {
     let year = fiscal_year(businessos_server::kernel::today(&mut tx).await.unwrap());
     assert_eq!(devices[0]["fiscal_year"], json!(year));
     shop.app.assert_books_consistent().await;
+    shop.app.assert_stock_value_booked().await;
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
@@ -488,6 +493,7 @@ async fn refused_records_can_be_sent_again(pool: PgPool) {
     bad["purpose"] = json!("");
     send("visit.create", bad, good).await;
     shop.app.assert_books_consistent().await;
+    shop.app.assert_stock_value_booked().await;
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]

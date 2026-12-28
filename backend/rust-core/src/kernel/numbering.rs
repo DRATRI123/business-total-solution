@@ -2,7 +2,13 @@ use businessos_domain::numbering as domain;
 use chrono::NaiveDate;
 use uuid::Uuid;
 
-use crate::{db::Tx, error::ApiResult};
+use crate::{
+    db::Tx,
+    error::{ApiError, ApiResult},
+};
+
+/// Bills a till may have printed that the server has not seen (never synced, or lost with a restore).
+const MAX_SERIAL_GAP: i64 = 10_000;
 
 /// Next gapless document number for a series ("INV", "CRN", "ORD", ...) in the fiscal year of
 /// `date`. Holds the sequence row until commit, so call it as late as possible.
@@ -20,8 +26,22 @@ pub async fn next(tx: &mut Tx, org: Uuid, series: &str, date: NaiveDate) -> ApiR
     Ok(domain::document_no(series, date, n))
 }
 
-/// Records a serial issued by an offline device so `last_invoice_serial` stays current.
+/// Records a serial issued by an offline device so `last_invoice_serial` stays current. An absurd jump is refused:
+/// it would leave the till without numbers for the rest of the year.
 pub async fn observe(tx: &mut Tx, org: Uuid, series: &str, date: NaiveDate, serial: i64) -> ApiResult<()> {
+    let last: Option<i64> =
+        sqlx::query_scalar("SELECT last_no FROM document_sequences WHERE series = $1 AND fiscal_year = $2")
+            .bind(series)
+            .bind(domain::fiscal_year(date))
+            .fetch_optional(&mut **tx)
+            .await?;
+    let last = last.unwrap_or(0);
+    if serial > last + MAX_SERIAL_GAP {
+        return Err(ApiError::field(
+            "offline.invoice_no",
+            format!("is far beyond the last bill of {series}, which was number {last}"),
+        ));
+    }
     sqlx::query(
         "INSERT INTO document_sequences (organization_id, series, fiscal_year, last_no) VALUES ($1,$2,$3,$4)
          ON CONFLICT (organization_id, series, fiscal_year) DO UPDATE SET last_no = greatest(document_sequences.last_no, $4)",

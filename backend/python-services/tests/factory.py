@@ -180,8 +180,9 @@ class Org:
             )
             await conn.execute(
                 "INSERT INTO credit_notes (id, organization_id, credit_note_no, invoice_id, customer_id, reason,"
-                " taxable_total, cgst_total, sgst_total, igst_total, round_off, grand_total, created_by)"
-                " VALUES (%s,%s,%s,%s,%s,'r',0,0,0,0,0,%s,%s)",
+                " taxable_total, cgst_total, sgst_total, igst_total, round_off, grand_total, settled_on_invoice,"
+                " created_by)"
+                " VALUES (%s,%s,%s,%s,%s,'r',0,0,0,0,0,%s,0,%s)",
                 (
                     note,
                     self.id,

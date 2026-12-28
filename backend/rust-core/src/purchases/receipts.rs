@@ -211,6 +211,7 @@ async fn create_goods_receipt(
         stock::Source { kind: MovementKind::Purchase, ref_type: "goods_receipt", ref_id: id, reason: None };
     let mut order: Vec<usize> = (0..b.items.len()).collect();
     order.sort_by_key(|&i| (b.items[i].variant_id, batch_ids[i]));
+    let mut shortfall = Decimal::ZERO;
     for i in order {
         let l = &b.items[i];
         let k = stock::StockKey {
@@ -225,7 +226,7 @@ async fn create_goods_receipt(
             (amounts[i].0.total / l.quantity)
                 .round_dp_with_strategy(4, RoundingStrategy::MidpointAwayFromZero)
         };
-        stock::receive(&mut tx, &s, k, l.quantity, cost, src).await?;
+        shortfall += stock::receive(&mut tx, &s, k, l.quantity, cost, src).await?;
     }
 
     let no = numbering::next(&mut tx, s.org_id, "GRN", date).await?;
@@ -251,7 +252,10 @@ async fn create_goods_receipt(
     .bind(s.user_id)
     .execute(&mut *tx)
     .await
-    .map_err(duplicate(&[("supplier_invoice_no", "this supplier invoice has already been booked")]))?;
+    .map_err(duplicate(&[(
+        "supplier_invoice_no",
+        "this supplier invoice has already been booked for that fiscal year",
+    )]))?;
     for (i, l) in b.items.iter().enumerate() {
         let (a, gst_rate) = &amounts[i];
         sqlx::query(
@@ -307,6 +311,7 @@ async fn create_goods_receipt(
         ],
     };
     ledger::post(&mut tx, &s, entry).await?;
+    stock::post_shortfall_cost(&mut tx, &s, date, (id, &no), shortfall).await?;
     let out = sqlx::query(
         "SELECT g.*, p.name AS supplier_name FROM goods_receipts g
          JOIN parties p ON p.organization_id = g.organization_id AND p.id = g.supplier_id WHERE g.id = $1",

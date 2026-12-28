@@ -23,7 +23,8 @@
 | 404 | NOT_FOUND | also for records of another organization, or not visible to the caller |
 | 409 | DUPLICATE, VERSION_CONFLICT, INVALID_STATE, IDEMPOTENCY_MISMATCH | |
 | 409 | INSUFFICIENT_STOCK, CREDIT_LIMIT_EXCEEDED, CUSTOMER_NOT_APPROVED | business refusals |
-| 409 | SYNC_RESET | the pull cursor belongs to a database that has since been restored; drop the cursor and resync fully |
+| 409 | PERIOD_CLOSED | the books are closed up to a later date than the document's |
+| 409 | SYNC_RESET | the pull cursor belongs to a database that has since been restored, or the user's readable records changed; drop the cursor and resync fully |
 | 409 | RETRY | lock contention; safe to retry |
 | 422 | VALIDATION_FAILED | `fields` maps field to problem |
 | 429 | RATE_LIMITED | |
@@ -101,6 +102,8 @@ A user can never grant permissions they do not hold, edit a system role, or remo
 | GET `/customers/{id}/advance` (A05) | CustomerAdvance | payments.read |
 | POST `/customers/{id}/apply-advance` (A05) | ApplyAdvanceRequest → ApplyAdvanceResult | payments.create |
 | GET `/accounting/trial-balance?as_of=` | TrialBalance | accounting.read |
+| GET `/accounting/closed-period` | ClosedPeriod | accounting.read |
+| PUT `/accounting/closed-period` | ClosedPeriod -> ClosedPeriod | accounting.close |
 | GET `/reports/dashboard?from=&to=` | DashboardSummary | reports.read |
 | GET `/reports/gst-summary?from=&to=` | GstSummary | reports.read |
 | GET `/reports/receivables-aging` | array of ReceivableAgingRow | reports.read |

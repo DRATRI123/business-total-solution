@@ -6,7 +6,12 @@ use argon2::{
     password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash},
 };
 
+use tokio::sync::Semaphore;
+
 use crate::error::{ApiError, ApiResult};
+
+/// Each hash takes 19 MiB and a core, so a flood of logins must queue instead of exhausting the server.
+static HASHING: Semaphore = Semaphore::const_new(4);
 
 pub fn validate_password(p: &str) -> ApiResult<()> {
     match p.chars().count() {
@@ -22,11 +27,13 @@ fn hash_blocking(p: &str) -> anyhow::Result<String> {
 
 /// Argon2id with a random salt, off the async threads.
 pub async fn hash_password(p: String) -> ApiResult<String> {
+    let _slot = HASHING.acquire().await.map_err(anyhow::Error::from)?;
     Ok(tokio::task::spawn_blocking(move || hash_blocking(&p)).await.map_err(anyhow::Error::from)??)
 }
 
 /// `stored: None` (unknown account) costs the same time as a wrong password.
 pub(super) async fn verify_password(p: String, stored: Option<String>) -> ApiResult<bool> {
+    let _slot = HASHING.acquire().await.map_err(anyhow::Error::from)?;
     static DUMMY: LazyLock<String> = LazyLock::new(|| hash_blocking("not a real password").expect("argon2"));
     tokio::task::spawn_blocking(move || {
         let known = stored.is_some();

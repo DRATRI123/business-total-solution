@@ -743,7 +743,7 @@ async fn every_role_can_sync(pool: PgPool) {
     }
 }
 
-/// Open defect QA-09: a permission granted later never brings the records the cursor has already passed.
+/// Was defect QA-09: a permission granted later never brings the records the cursor has already passed.
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
 async fn newly_granted_records_arrive(pool: PgPool) {
     let erp = Erp::start(pool).await;

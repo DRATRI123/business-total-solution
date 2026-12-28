@@ -290,6 +290,7 @@ async fn books_agree_after_random_parallel_work(pool: PgPool) {
     }
 
     app.assert_books_consistent().await;
+    app.assert_stock_value_booked().await;
     let tb = app.get("/accounting/trial-balance").await;
     let sum = |f: &str| tb["rows"].as_array().unwrap().iter().map(|r| d(&r[f])).sum::<Decimal>();
     assert_eq!(sum("debit"), sum("credit"), "trial balance");
@@ -402,6 +403,7 @@ async fn simultaneous_duplicates_take_effect_once(pool: PgPool) {
         assert!(answers.iter().all(|a| a.0.is_success() || a.0 == 409), "{path}: {answers:?}");
     }
     shop.app.assert_books_consistent().await;
+    shop.app.assert_stock_value_booked().await;
 }
 
 /// A request abandoned halfway (client gone, 30 s limit) leaves nothing behind and no broken connection.
@@ -428,4 +430,5 @@ async fn abandoned_requests_roll_back(pool: PgPool) {
              UNION ALL SELECT payment_no FROM payments) d WHERE d.no LIKE q.series || '/' || q.fiscal_year || '/%')").await;
     assert_eq!(gaps, 0, "numbers were lost");
     shop.app.assert_books_consistent().await;
+    shop.app.assert_stock_value_booked().await;
 }

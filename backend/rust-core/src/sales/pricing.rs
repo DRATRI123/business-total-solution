@@ -123,6 +123,11 @@ pub(crate) struct Warehouse {
 }
 
 impl Warehouse {
+    /// Sells under a GSTIN, and so charges GST.
+    pub fn charges_gst(&self) -> bool {
+        self.gstin.is_some()
+    }
+
     pub fn require_registered(&self) -> ApiResult<()> {
         if self.registered {
             return Ok(());

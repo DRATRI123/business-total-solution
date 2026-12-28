@@ -80,4 +80,5 @@ async fn reports_agree_with_sales_documents(pool: PgPool) {
         assert_eq!(money(row, "debit") - money(row, "credit"), want, "{code}");
     }
     app.assert_books_consistent().await;
+    app.assert_stock_value_booked().await;
 }

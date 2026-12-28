@@ -1,12 +1,26 @@
 import type { GstSummary } from "@businessos/api-client";
 import { downloadCsv, formatDate, inr, isNegative, isZero, percent, qty, sum, today } from "@businessos/format";
-import { Button, DataTable, EmptyState, Field, Input, Panel, SearchInput, Stat, StatBand } from "@businessos/ui";
+import {
+  Button,
+  DataTable,
+  Dialog,
+  DialogActions,
+  EmptyState,
+  Field,
+  Input,
+  Panel,
+  SearchInput,
+  Stat,
+  StatBand,
+} from "@businessos/ui";
 import { SegmentedBar } from "@businessos/ui/charts";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Download } from "lucide-react";
 import { useState } from "react";
 import { Navigate } from "react-router";
+import { z } from "zod";
 import { api } from "../lib/api";
+import { ApiFormView, SubmitButton, TextField, useApiForm } from "../lib/forms";
 import { humanize } from "../lib/labels";
 import { AppPage, RangePicker, SectionNav, TextLink, useRange, Two } from "../lib/list";
 import { useCan, useTimezone } from "../lib/session-store";
@@ -214,6 +228,48 @@ export function AgingPage() {
   );
 }
 
+function ClosedPeriodBar() {
+  const can = useCan();
+  const [open, setOpen] = useState(false);
+  const period = useQuery({ queryKey: ["closed-period"], queryFn: ({ signal }) => api.reports.closedPeriod(signal) });
+  if (!period.data) return null;
+  const until = period.data.closed_until;
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-3">
+      <p className="text-ink-2">{until ? `Books are closed up to ${formatDate(until)}.` : "No period is closed."}</p>
+      {can("accounting.close") && <Button onClick={() => setOpen(true)}>Change closing date</Button>}
+      <Dialog
+        open={open}
+        onOpenChange={setOpen}
+        title="Close the books"
+        description="Nothing can be booked on or before this date. Sync every till first: bills it has not sent yet are refused once their date is closed."
+      >
+        <ClosePeriodForm until={until ?? ""} onClose={() => setOpen(false)} />
+      </Dialog>
+    </div>
+  );
+}
+
+const closeSchema = z.object({ closed_until: z.string() });
+
+function ClosePeriodForm({ until, onClose }: { until: string; onClose: () => void }) {
+  const state = useApiForm({
+    schema: closeSchema,
+    defaults: { closed_until: until },
+    submit: (v) => api.reports.closePeriod({ closed_until: v.closed_until || null }),
+    success: (r) => (r.closed_until ? `Books closed up to ${formatDate(r.closed_until)}` : "No period is closed"),
+    onDone: onClose,
+  });
+  return (
+    <ApiFormView state={state}>
+      <TextField name="closed_until" type="date" label="Closed up to" hint="Leave empty to open every period." />
+      <DialogActions>
+        <SubmitButton state={state}>Save closing date</SubmitButton>
+      </DialogActions>
+    </ApiFormView>
+  );
+}
+
 export function TrialBalancePage() {
   const tz = useTimezone();
   const [asOf, setAsOf] = useState(() => today(tz));
@@ -249,6 +305,7 @@ export function TrialBalancePage() {
       }
     >
       <ReportsNav />
+      <ClosedPeriodBar />
       <DataTable
         label={`Trial balance as of ${formatDate(asOf)}`}
         rows={d?.rows}

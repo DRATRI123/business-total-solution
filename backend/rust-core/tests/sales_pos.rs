@@ -73,6 +73,7 @@ async fn counter_sale_with_split_tender(pool: PgPool) {
     mr.fails("POST", "/pos/sales", Some(sale(vec![line(a, "1")], &[("card", "118")])), 403, "FORBIDDEN")
         .await;
     shop.app.assert_books_consistent().await;
+    shop.app.assert_stock_value_booked().await;
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
@@ -119,6 +120,7 @@ async fn counter_sale_refusals_and_credit(pool: PgPool) {
     shop.sql("UPDATE product_variants SET is_active = false WHERE id = $1", a).await;
     fails(sale(two(), &[("cash", "200")]), 422, "VALIDATION_FAILED").await;
     app.assert_books_consistent().await;
+    app.assert_stock_value_booked().await;
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
@@ -141,6 +143,7 @@ async fn concurrent_counter_sales_never_oversell(pool: PgPool) {
     assert_eq!(codes, [201, 201, 201, 409, 409, 409]);
     assert_eq!(shop.on_hand(a).await.0, dec!(0));
     shop.app.assert_books_consistent().await;
+    shop.app.assert_stock_value_booked().await;
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
@@ -153,9 +156,12 @@ async fn offline_bills_are_booked_as_printed(pool: PgPool) {
     let till =
         cashier.post("/sync/devices", json!({"name": "Counter 1", "warehouse_id": shop.warehouse})).await;
     assert_eq!((till["code"].as_str(), till["last_invoice_serial"].as_i64()), (Some("P01"), Some(0)));
-    let post = async |b: Value| cashier.post("/pos/sales", b).await;
+    // The bills are months old, which takes more than a cashier.
+    let old = bill(sale(vec![priced(a, "3", "100")], &[("cash", "300")]), &till, 7, "2026-03-31", "300");
+    cashier.fails("POST", "/pos/sales", Some(old), 422, "VALIDATION_FAILED").await;
+    let post = async |b: Value| app.post("/pos/sales", b).await;
     let fails = async |b: Value, status: u16, code: &str| {
-        cashier.fails("POST", "/pos/sales", Some(b), status, code).await;
+        app.fails("POST", "/pos/sales", Some(b), status, code).await;
     };
 
     // Older price, more than is in stock, last day of an earlier fiscal year.
@@ -172,10 +178,12 @@ async fn offline_bills_are_booked_as_printed(pool: PgPool) {
     assert!(warnings.contains("current price is 118") && warnings.contains("sold 2 more"), "{warnings}");
     assert_eq!(shop.on_hand(a).await.0, dec!(-2));
     let mut tx = shop.tx().await;
-    let dates: Vec<NaiveDate> = sqlx::query_scalar("SELECT DISTINCT entry_date FROM journal_entries")
-        .fetch_all(&mut *tx)
-        .await
-        .unwrap();
+    let dates: Vec<NaiveDate> = sqlx::query_scalar(
+        "SELECT DISTINCT entry_date FROM journal_entries WHERE ref_type <> 'opening_stock'",
+    )
+    .fetch_all(&mut *tx)
+    .await
+    .unwrap();
     assert_eq!(dates, ["2026-03-31".parse::<NaiveDate>().unwrap()]);
     drop(tx);
 
@@ -255,4 +263,5 @@ async fn offline_bills_are_booked_as_printed(pool: PgPool) {
     post(now).await;
     assert_eq!(cashier.get("/sync/devices").await[0]["last_invoice_serial"], 42);
     app.assert_books_consistent().await;
+    app.assert_stock_value_booked().await;
 }

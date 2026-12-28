@@ -28,11 +28,13 @@ pub(super) struct PullQuery {
     limit: Option<i64>,
 }
 
-/// `epoch:txid:seq`
+/// `epoch:txid:seq:entities`
 struct Cursor {
     epoch: Uuid,
     txid: u64,
     seq: i64,
+    /// Bit per entity the caller could read. A newly readable one has older records this cursor already passed.
+    entities: u32,
 }
 
 impl Cursor {
@@ -45,6 +47,7 @@ impl Cursor {
             epoch: Uuid::try_parse(parts.next()?).ok()?,
             txid: number(parts.next()?)?,
             seq: number(parts.next()?)?,
+            entities: number(parts.next()?)?,
         };
         parts.next().is_none().then_some(cursor)
     }
@@ -240,7 +243,7 @@ fn permission(entity: SyncEntity) -> &'static str {
 }
 
 /// Master data changed since `cursor`, each record once per page in its current state.
-/// 409 SYNC_RESET means the cursor is from before a database restore: drop it and pull from the start.
+/// 409 SYNC_RESET means the cursor is from before a database restore or a change of permissions: drop it and pull from the start.
 #[utoipa::path(get, path = "/sync/pull", tag = "sync", params(PullQuery),
     responses((status = 200, body = PullResponse), (status = "4XX", body = ErrorBody)))]
 pub(super) async fn pull_changes(
@@ -252,18 +255,20 @@ pub(super) async fn pull_changes(
     let limit = q.limit.unwrap_or(500).clamp(1, 1000);
     let mut tx = s.tx(&state).await?;
     let epoch: Uuid = sqlx::query_scalar("SELECT epoch FROM sync_epoch").fetch_one(&mut *tx).await?;
-    let mut cursor = match q.cursor.as_deref() {
-        None => Cursor { epoch, txid: 0, seq: 0 },
-        Some(text) => Cursor::parse(text).ok_or_else(|| ApiError::field("cursor", "is malformed"))?,
-    };
-    if cursor.epoch != epoch {
-        return Err(ApiError::conflict(
-            "SYNC_RESET",
-            "the server's data was restored; pull again without a cursor",
-        ));
-    }
     let allowed: Vec<&str> =
         SyncEntity::ALL.iter().filter(|e| s.can(permission(**e))).map(|e| e.as_str()).collect();
+    let entities =
+        SyncEntity::ALL.iter().enumerate().map(|(n, e)| u32::from(s.can(permission(*e))) << n).sum();
+    let mut cursor = match q.cursor.as_deref() {
+        None => Cursor { epoch, txid: 0, seq: 0, entities },
+        Some(text) => Cursor::parse(text).ok_or_else(|| ApiError::field("cursor", "is malformed"))?,
+    };
+    if (cursor.epoch, cursor.entities) != (epoch, entities) {
+        return Err(ApiError::conflict(
+            "SYNC_RESET",
+            "the server's data was restored or your permissions changed; pull again without a cursor",
+        ));
+    }
     // Transactions still running may commit with a lower txid, so nothing at or above xmin is handed out.
     let mut rows: Vec<(String, i64, String, Uuid)> = sqlx::query_as(
         "SELECT txid::text, seq, entity, entity_id FROM sync_changes
@@ -280,7 +285,7 @@ pub(super) async fn pull_changes(
     let has_more = rows.len() as i64 > limit;
     rows.truncate(limit as usize);
     if let Some((txid, seq, ..)) = rows.last() {
-        cursor = Cursor { epoch, txid: txid.parse().map_err(anyhow::Error::from)?, seq: *seq };
+        cursor = Cursor { epoch, txid: txid.parse().map_err(anyhow::Error::from)?, seq: *seq, entities };
     }
 
     let mut last: HashMap<(SyncEntity, Uuid), usize> = HashMap::new();
@@ -316,7 +321,7 @@ pub(super) async fn pull_changes(
         })
         .collect();
     Ok(Json(PullResponse {
-        cursor: format!("{}:{}:{}", cursor.epoch, cursor.txid, cursor.seq),
+        cursor: format!("{}:{}:{}:{}", cursor.epoch, cursor.txid, cursor.seq, cursor.entities),
         has_more,
         changes,
     }))
@@ -363,14 +368,25 @@ mod tests {
     #[test]
     fn cursor_format() {
         let e = "0198c0de-0000-7000-8000-000000000001";
-        let c = Cursor::parse(&format!("{e}:18446744073709551615:42")).unwrap();
-        assert_eq!((c.epoch.to_string().as_str(), c.txid, c.seq), (e, u64::MAX, 42));
+        let c = Cursor::parse(&format!("{e}:18446744073709551615:42:31")).unwrap();
+        assert_eq!((c.epoch.to_string().as_str(), c.txid, c.seq, c.entities), (e, u64::MAX, 42, 31));
         for bad in ["", ":", "1:2", "x:1:2"] {
             assert!(Cursor::parse(bad).is_none(), "{bad}");
         }
-        for tail in
-            ["", ":", ":1", ":1:", "::1", ":-1:2", ":+1:2", ":1:2:3", ":1:a", ":18446744073709551616:1"]
-        {
+        for tail in [
+            "",
+            ":",
+            ":1",
+            ":1:",
+            ":1:2",
+            "::1:2",
+            ":-1:2:3",
+            ":+1:2:3",
+            ":1:2:3:4",
+            ":1:a:3",
+            ":1:2:a",
+            ":18446744073709551616:1:2",
+        ] {
             assert!(Cursor::parse(&format!("{e}{tail}")).is_none(), "{tail}");
         }
     }

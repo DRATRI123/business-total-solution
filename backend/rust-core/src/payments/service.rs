@@ -11,7 +11,7 @@ use crate::{
     prelude::*,
     sales::{
         pricing::Customer,
-        support::{MAX_LINES, check_instant, check_optional},
+        support::{MAX_LINES, check_optional, check_posting_instant},
     },
 };
 
@@ -178,7 +178,7 @@ pub(crate) async fn create(tx: &mut Tx, s: &Session, input: &PaymentInput) -> Ap
     );
     v.finish()?;
     let paid_at = input.paid_at.unwrap_or_else(Utc::now);
-    check_instant("paid_at", paid_at)?;
+    check_posting_instant(s, "paid_at", paid_at)?;
     let mut refund = None;
     let allocations = match input.direction {
         PaymentDirection::In => {

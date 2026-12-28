@@ -62,6 +62,7 @@ async fn the_warehouse_decides_the_registration(pool: PgPool) {
         (&own["gstin"], &json!("24"), &json!("Head office"))
     );
     app.assert_books_consistent().await;
+    app.assert_stock_value_booked().await;
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
@@ -80,6 +81,7 @@ async fn a_printed_bill_of_an_unregistered_warehouse_is_booked(pool: PgPool) {
     let seller = &r["invoice"]["seller"];
     assert_eq!((&seller["gstin"], &seller["state_code"]), (&Value::Null, &json!("27")));
     app.assert_books_consistent().await;
+    app.assert_stock_value_booked().await;
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
@@ -113,4 +115,5 @@ async fn an_unregistered_seller_charges_no_gst(pool: PgPool) {
         (dec!(200), dec!(15), dec!(230))
     );
     app.assert_books_consistent().await;
+    app.assert_stock_value_booked().await;
 }

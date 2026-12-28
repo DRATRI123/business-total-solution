@@ -2,11 +2,15 @@
 //! active reservations. Balance rows are locked in (variant, id) order to avoid deadlocks;
 //! an operation touching several variants should go through one call or sort by variant.
 use businessos_contracts::inventory::MovementKind;
-use businessos_domain::batch::{BatchStock, allocate_fefo};
+use businessos_domain::{
+    batch::{BatchStock, allocate_fefo},
+    gst::round2,
+};
 use chrono::NaiveDate;
 use rust_decimal::{Decimal, RoundingStrategy};
 use uuid::Uuid;
 
+use super::ledger::{Account, Entry, credit, debit, post};
 use crate::{
     auth::Session,
     db::Tx,
@@ -140,6 +144,10 @@ async fn write(
 }
 
 /// Adds stock and folds `unit_cost` into the weighted average.
+///
+/// Goods sold before they were received (offline bills) left at a guessed cost. The return value is what they
+/// really cost beyond that guess: sum it per document and pass it to [`post_shortfall_cost`].
+#[must_use = "post it with post_shortfall_cost"]
 pub async fn receive(
     tx: &mut Tx,
     s: &Session,
@@ -147,7 +155,7 @@ pub async fn receive(
     qty: Decimal,
     unit_cost: Decimal,
     src: Source<'_>,
-) -> ApiResult<()> {
+) -> ApiResult<Decimal> {
     if qty <= Decimal::ZERO || qty.normalize().scale() > 3 {
         return Err(ApiError::invalid("quantity must be positive with at most 3 decimals"));
     }
@@ -158,7 +166,30 @@ pub async fn receive(
         ((b.on_hand * b.avg_cost + qty * unit_cost) / (b.on_hand + qty))
             .round_dp_with_strategy(4, RoundingStrategy::MidpointAwayFromZero)
     };
-    write(tx, s, k, b.id, qty, Decimal::ZERO, unit_cost, avg, src).await
+    write(tx, s, k, b.id, qty, Decimal::ZERO, unit_cost, avg, src).await?;
+    Ok(if b.on_hand < Decimal::ZERO {
+        round2(b.on_hand * b.avg_cost + qty * unit_cost - (b.on_hand + qty) * avg)
+    } else {
+        Decimal::ZERO
+    })
+}
+
+/// Moves the missing cost of goods that were sold before they arrived from inventory to cost of goods.
+pub async fn post_shortfall_cost(
+    tx: &mut Tx,
+    s: &Session,
+    date: NaiveDate,
+    document: (Uuid, &str),
+    amount: Decimal,
+) -> ApiResult<()> {
+    let entry = Entry {
+        date,
+        ref_type: "shortfall_cost",
+        ref_id: document.0,
+        narration: format!("Cost of goods sold before they were received, {}", document.1),
+        lines: vec![debit(Account::CostOfGoods, amount), credit(Account::Inventory, amount)],
+    };
+    post(tx, s, entry).await
 }
 
 /// Removes unreserved stock from one specific balance (transfers, write-offs).

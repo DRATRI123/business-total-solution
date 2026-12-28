@@ -78,6 +78,8 @@ const RULES: &[(&str, &str, &str)] = &[
     ("GET", "/customers/{id}/advance", "payments.read"),
     ("POST", "/customers/{id}/apply-advance", "payments.create"),
     ("GET", "/accounting/trial-balance", "accounting.read"),
+    ("GET", "/accounting/closed-period", "accounting.read"),
+    ("PUT", "/accounting/closed-period", "accounting.close"),
     ("GET", "/reports/dashboard", "reports.read"),
     ("GET", "/reports/gst-summary", "reports.read"),
     ("GET", "/reports/receivables-aging", "reports.read"),
@@ -387,6 +389,7 @@ async fn every_operation_obeys_the_permission_table(pool: PgPool) {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     w.app.assert_books_consistent().await;
+    w.app.assert_stock_value_booked().await;
 }
 
 fn uuids(v: &Value, at: &str, out: &mut Vec<String>) {
@@ -459,7 +462,9 @@ async fn no_operation_reaches_another_tenant(pool: PgPool) {
     }
     assert_eq!(before, a.fingerprint().await, "another tenant changed something");
     a.app.assert_books_consistent().await;
+    a.app.assert_stock_value_booked().await;
     b.app.assert_books_consistent().await;
+    b.app.assert_stock_value_booked().await;
 }
 
 /// Reusing another tenant's client-generated ids and keys must neither return nor disturb their records.

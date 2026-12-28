@@ -114,6 +114,7 @@ async fn every_damaged_payload_gets_a_verdict(pool: PgPool) {
     }
     assert!(stuck.is_empty(), "no verdict, the queue behind it stops: {stuck:#?}");
     shop.app.assert_books_consistent().await;
+    shop.app.assert_stock_value_booked().await;
 }
 
 /// Push checks permissions per mutation, and a till only exists inside its organization.

@@ -471,6 +471,14 @@ await step("reports", async () => {
   assert.equal(debit, credit);
 });
 
+await step("close the books", async () => {
+  const day = new Date(Date.now() - 40 * 86_400_000).toISOString().slice(0, 10);
+  await press("Change closing date");
+  await fill("Closed up to", day, dialog);
+  await press("Save closing date", dialog);
+  await page.getByText(/^Books are closed up to /).waitFor();
+});
+
 await step("a cashier sees only their work", async () => {
   await open("/settings/users");
   await press("New user");

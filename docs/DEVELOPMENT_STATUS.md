@@ -13,7 +13,7 @@ As of 2026-12-28. "Verified" means the orchestrator ran the check; evidence is i
 | Marketing | Verified in sandbox mode; no real message has ever been sent |
 | Docker: web, database, API, marketing, backup, restore | Verified running |
 | Admin web app | Verified in a browser on the production build, desktop and phone width |
-| Independent QA and security review | In progress |
+| Independent QA and security review | Done; 11 defects fixed, fixes not yet reviewed independently (QA_REPORT.md) |
 | MR app, offline POS app, desktop, Android | In progress |
 | Schemes, debit notes, inter-state transfer invoices | Not started |
 | Portals, online store | Not started |

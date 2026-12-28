@@ -132,6 +132,7 @@ async fn extreme_numbers_never_crash(pool: PgPool) {
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
     shop.app.assert_books_consistent().await;
+    shop.app.assert_stock_value_booked().await;
 }
 
 /// The tax of each line, worked out by hand from the Act rather than with the code under test.
@@ -233,6 +234,7 @@ async fn piecemeal_returns_add_up(pool: PgPool) {
         }
         assert_eq!(shop.balance("1100", Some(c)).await, Decimal::ZERO);
         shop.app.assert_books_consistent().await;
+        shop.app.assert_stock_value_booked().await;
     }
     assert_eq!(
         shop.balance("2100", None).await
@@ -274,7 +276,7 @@ async fn fiscal_year_turns_at_indian_midnight(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
-/// Open defect QA-02: receipts can be posted into any past year; there is no lock date.
+/// Was defect QA-02: receipts can be posted into any past year; there is no lock date.
 async fn field_staff_cannot_post_into_a_closed_year(pool: PgPool) {
     let shop = Shop::new(pool).await;
     let c = shop.customer("C1", "24", None, 0).await;
@@ -286,7 +288,7 @@ async fn field_staff_cannot_post_into_a_closed_year(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
-/// Open defect QA-03: `offline` on POST /pos/sales lets any cashier bill at any price, tax rate and date.
+/// Was defect QA-03: `offline` on POST /pos/sales lets any cashier bill at any price, tax rate and date.
 async fn cashiers_cannot_choose_price_and_tax(pool: PgPool) {
     let shop = Shop::new(pool).await;
     let v = shop.product("A", "18", "1000", false).await;
@@ -312,7 +314,7 @@ async fn cashiers_cannot_choose_price_and_tax(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
-/// Open defect QA-04: one bill with serial 999999 uses up a till's number series for the year.
+/// Was defect QA-04: one bill with serial 999999 uses up a till's number series for the year.
 async fn one_bill_cannot_exhaust_a_tills_numbers(pool: PgPool) {
     let shop = Shop::new(pool).await;
     let v = shop.product("A", "0", "10", false).await;
@@ -360,7 +362,7 @@ async fn unregistered_sellers_collect_no_gst(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
-/// Open defect QA-06: supplier invoice numbers are unique forever instead of per fiscal year.
+/// Was defect QA-06: supplier invoice numbers are unique forever instead of per fiscal year.
 async fn suppliers_restart_their_numbers_every_year(pool: PgPool) {
     let shop = Shop::new(pool).await;
     let v = shop.product("A", "12", "100", false).await;
@@ -379,7 +381,7 @@ async fn suppliers_restart_their_numbers_every_year(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
-/// Open defect QA-07: goods received after an oversold offline bill leave the inventory account wrong for good.
+/// Was defect QA-07: goods received after an oversold offline bill leave the inventory account wrong for good.
 async fn covering_negative_stock_keeps_the_inventory_account(pool: PgPool) {
     let shop = Shop::new(pool).await;
     let v = shop.product("A", "0", "20", false).await;
@@ -437,6 +439,7 @@ async fn free_goods(pool: PgPool) {
     assert_eq!(d(&r["grand_total"]), Decimal::ZERO);
     assert_eq!(shop.on_hand(v).await.0, dec!(9));
     shop.app.assert_books_consistent().await;
+    shop.app.assert_stock_value_booked().await;
 }
 
 async fn set_gstin(app: &TestApp, gstin: Option<String>) {
@@ -475,6 +478,7 @@ async fn registration_changes_before_the_invoice(pool: PgPool, registered_first:
     }
     let (status, i) = shop.app.call("POST", &format!("/orders/{order}/invoice"), None, Some(json!({}))).await;
     shop.app.assert_books_consistent().await;
+    shop.app.assert_stock_value_booked().await;
     let right = if registered_first { dec!(0) } else { dec!(18) };
     assert!(
         status.is_client_error() || tax(&i) == right,
@@ -485,19 +489,19 @@ async fn registration_changes_before_the_invoice(pool: PgPool, registered_first:
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
-/// Open defect QA-10: GST on an invoice without a GSTIN when the registration ends after the order.
+/// Was defect QA-10: GST on an invoice without a GSTIN when the registration ends after the order.
 async fn gstin_removed_before_the_invoice(pool: PgPool) {
     registration_changes_before_the_invoice(pool, true, true).await;
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
-/// Open defect QA-10: the same before the approval.
+/// Was defect QA-10: the same before the approval.
 async fn gstin_removed_before_the_approval(pool: PgPool) {
     registration_changes_before_the_invoice(pool, true, false).await;
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
-/// Open defect QA-10: a registered seller issues an invoice for taxable goods without any GST.
+/// Was defect QA-10: a registered seller issues an invoice for taxable goods without any GST.
 async fn gstin_added_before_the_invoice(pool: PgPool) {
     registration_changes_before_the_invoice(pool, false, true).await;
 }
@@ -529,6 +533,7 @@ async fn returns_reverse_what_was_charged(pool: PgPool) {
     let gst = shop.app.get("/reports/gst-summary").await;
     assert_eq!(d(&gst["output_tax"]), dec!(0), "{gst}");
     shop.app.assert_books_consistent().await;
+    shop.app.assert_stock_value_booked().await;
 }
 
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
@@ -567,6 +572,7 @@ async fn purchases_before_and_after_a_registration(pool: PgPool) {
     shop.invoiced(c, vec![line(v, "27")]).await;
     assert!(shop.balance("1200", None).await.abs() <= dec!(0.02), "left without any goods");
     shop.app.assert_books_consistent().await;
+    shop.app.assert_stock_value_booked().await;
 }
 
 /// A bill printed before the change was learned stands as printed and is marked.
@@ -588,4 +594,58 @@ async fn printed_bills_around_a_registration_change(pool: PgPool) {
         assert_eq!(d(&r["invoice"]["totals"]["grand_total"]), d(&json!(total)));
     }
     shop.app.assert_books_consistent().await;
+    shop.app.assert_stock_value_booked().await;
+}
+
+/// Covering a shortfall in parts, at a different cost, and across a return keeps account and stock in step.
+#[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
+async fn shortfalls_covered_in_parts(pool: PgPool) {
+    let shop = Shop::new(pool).await;
+    let v = shop.product("A", "0", "20", false).await;
+    shop.stock(v, None, "2", "10").await;
+    let t = till(&shop.app).await;
+    let items = json!([{"variant_id": v, "quantity": "7", "unit_price": "20", "price_includes_tax": false, "gst_rate": "0"}]);
+    let no = format!("{}/26-27/000001", t["code"].as_str().unwrap());
+    let sale = shop.app.post("/pos/sales", bill(&t, &no, "2026-06-01T06:00:00Z", items, "140")).await;
+    let s = shop.app.post("/suppliers", json!({"name": "S", "state_code": "24", "credit_days": 0})).await;
+    for (n, qty, cost, cogs) in [("1", "3", "12", dec!(80)), ("2", "10", "11", dec!(78))] {
+        shop.app.post("/goods-receipts", json!({"supplier_id": s["id"], "warehouse_id": shop.warehouse, "supplier_invoice_no": n,
+            "supplier_invoice_date": "2026-06-02", "items": [{"variant_id": v, "quantity": qty, "unit_cost": cost}]})).await;
+        // 2 at 10 were in stock; the other 5 are valued at the latest cost until they are covered.
+        assert_eq!(shop.balance("5000", None).await, cogs, "after receipt {n}");
+        shop.app.assert_books_consistent().await;
+        shop.app.assert_stock_value_booked().await;
+    }
+    assert_eq!((shop.on_hand(v).await.0, shop.balance("1200", None).await), (dec!(8), dec!(88)));
+    let i = &sale["invoice"];
+    shop.app
+        .post(
+            &format!("/invoices/{}/returns", id(&i["id"])),
+            json!({"reason": "x", "items": [{"invoice_item_id": i["items"][0]["id"], "quantity": "1", "restock": true}]}),
+        )
+        .await;
+    shop.app.assert_books_consistent().await;
+    shop.app.assert_stock_value_booked().await;
+}
+
+#[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
+async fn a_closed_period_stays_closed(pool: PgPool) {
+    let shop = Shop::new(pool).await;
+    let c = shop.customer("C1", "24", None, 0).await;
+    let pay = |day: &str| {
+        json!({"id": Uuid::now_v7(), "direction": "in", "party_id": c, "method": "cash", "amount": "5",
+        "paid_at": format!("{day}T06:00:00Z")})
+    };
+    let app = &shop.app;
+    app.post("/payments", pay("2026-03-31")).await;
+    let path = "/accounting/closed-period";
+    assert_eq!(app.get(path).await["closed_until"], Value::Null);
+    app.fails("PUT", path, Some(json!({"closed_until": "2099-01-01"})), 422, "VALIDATION_FAILED").await;
+    app.put(path, json!({"closed_until": "2026-03-31"})).await;
+    app.fails("POST", "/payments", Some(pay("2026-03-31")), 409, "PERIOD_CLOSED").await;
+    app.post("/payments", pay("2026-04-01")).await;
+    app.put(path, json!({"closed_until": null})).await;
+    app.post("/payments", pay("2026-03-31")).await;
+    assert_eq!(shop.count("SELECT count(*) FROM audit_log WHERE action = 'books.closed'").await, 2);
+    assert_eq!(shop.balance("1000", None).await, dec!(15));
 }

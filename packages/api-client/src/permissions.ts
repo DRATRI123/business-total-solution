@@ -29,6 +29,7 @@ export const PERMISSIONS = [
   "payments.read",
   "payments.create",
   "accounting.read",
+  "accounting.close",
   "pos.sell",
   "visits.read_all",
   "visits.create",

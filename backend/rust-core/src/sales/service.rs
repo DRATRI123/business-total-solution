@@ -36,9 +36,9 @@ pub(crate) async fn insert(tx: &mut Tx, s: &Session, o: NewOrder<'_>, p: &Priced
     sqlx::query(
         "INSERT INTO sales_orders (id, organization_id, order_no, channel, customer_id, warehouse_id, status, place_of_supply,
            subtotal, discount_total, taxable_total, cgst_total, sgst_total, igst_total, round_off, grand_total,
-           notes, external_ref, ordered_at, approved_by, approved_at, created_by)
+           notes, external_ref, ordered_at, approved_by, approved_at, created_by, seller_registered)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,
-                 CASE WHEN $20::uuid IS NOT NULL THEN now() END,$21)",
+                 CASE WHEN $20::uuid IS NOT NULL THEN now() END,$21,$22)",
     )
     .bind(o.id)
     .bind(s.org_id)
@@ -61,6 +61,7 @@ pub(crate) async fn insert(tx: &mut Tx, s: &Session, o: NewOrder<'_>, p: &Priced
     .bind(o.ordered_at)
     .bind(approved)
     .bind(s.user_id)
+    .bind(o.warehouse.charges_gst())
     .execute(&mut **tx)
     .await?;
     let ids: Vec<Uuid> = p.lines.iter().map(|_| Uuid::now_v7()).collect();
@@ -136,9 +137,27 @@ pub(crate) struct Locked {
     pub created_by: Uuid,
     pub grand_total: Decimal,
     status: String,
+    seller_registered: bool,
 }
 
 impl Locked {
+    /// The order still has the right tax: the seller has not got or lost its GSTIN since.
+    pub fn require_same_registration(&self, warehouse: &Warehouse) -> ApiResult<()> {
+        warehouse.require_registered()?;
+        if self.seller_registered == warehouse.charges_gst() {
+            return Ok(());
+        }
+        let (now, then) =
+            if self.seller_registered { ("no longer has", "with") } else { ("now has", "without") };
+        Err(ApiError::conflict(
+            "INVALID_STATE",
+            format!(
+                "{} {now} a GSTIN but order {} was priced {then} GST; cancel it and enter it again",
+                warehouse.name, self.order_no
+            ),
+        ))
+    }
+
     pub fn status(&self) -> ApiResult<OrderStatus> {
         text_enum(&self.status)
     }
@@ -159,7 +178,7 @@ impl Locked {
 /// Locks an order the caller may see.
 pub(crate) async fn lock(tx: &mut Tx, s: &Session, id: Uuid) -> ApiResult<Locked> {
     sqlx::query_as::<_, Locked>(
-        "SELECT order_no, customer_id, warehouse_id, created_by, grand_total, status FROM sales_orders WHERE id = $1 FOR UPDATE",
+        "SELECT order_no, customer_id, warehouse_id, created_by, grand_total, status, seller_registered FROM sales_orders WHERE id = $1 FOR UPDATE",
     )
     .bind(id)
     .fetch_optional(&mut **tx)
@@ -205,7 +224,7 @@ pub(crate) async fn approve(
     if let Some(name) = inactive {
         return Err(ApiError::conflict("INVALID_STATE", format!("{name} is no longer active")));
     }
-    load_warehouse(tx, Some(order.warehouse_id)).await?.require_registered()?;
+    order.require_same_registration(&load_warehouse(tx, Some(order.warehouse_id)).await?)?;
     if !req.override_credit {
         customer.require_credit(tx, order.grand_total).await?;
     }

@@ -70,6 +70,20 @@ pub(crate) fn check_instant(field: &str, at: DateTime<Utc>) -> ApiResult<()> {
     Ok(())
 }
 
+/// Days a receipt or an offline bill may be dated back without `accounting.read`.
+const BACKDATING_DAYS: i64 = 31;
+
+/// Like `check_instant`, for dates that decide the period a document is booked in.
+pub(crate) fn check_posting_instant(s: &Session, field: &str, at: DateTime<Utc>) -> ApiResult<()> {
+    check_instant(field, at)?;
+    if at < Utc::now() - Duration::days(BACKDATING_DAYS) && !s.can("accounting.read") {
+        let message =
+            format!("is more than {BACKDATING_DAYS} days ago; ask someone with access to the accounts");
+        return Err(ApiError::field(field, message));
+    }
+    Ok(())
+}
+
 pub(crate) fn clamp_instant(at: DateTime<Utc>) -> DateTime<Utc> {
     at.clamp(earliest(), Utc::now() + Duration::days(1))
 }
