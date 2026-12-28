@@ -1,4 +1,4 @@
-import type { Campaign, CampaignInput, CampaignStats, ProviderInfo } from "@businessos/api-client";
+import type { Campaign, CampaignInput, CampaignStats, MarketingChannel, ProviderInfo } from "@businessos/api-client";
 import { formatDateTime, formatTimestampDate, qty, utcToZoned, zonedToUtc } from "@businessos/format";
 import {
   Badge,
@@ -19,7 +19,7 @@ import {
 } from "@businessos/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useWatch } from "react-hook-form";
 import { useNavigate, useParams } from "react-router";
 import { z } from "zod";
@@ -44,6 +44,7 @@ const useSegments = () =>
     queryFn: ({ signal }) => api.marketing.segments.list({ per_page: 200 }, signal),
   });
 
+const inText = (c: MarketingChannel) => (c === "email" ? "email" : MARKETING_CHANNELS[c]);
 const channelNames = (list: ProviderInfo[]) =>
   list
     .map((p) => MARKETING_CHANNELS[p.channel])
@@ -163,10 +164,19 @@ function CampaignForm({ campaign, onDone }: { campaign?: Campaign; onDone: (c: C
     success: campaign ? "Campaign saved" : "Draft created",
     onDone,
   });
-  const { control, getValues, setValue } = state.form;
+  const { control, getValues, setValue, clearErrors } = state.form;
   const channel = useWatch({ control, name: "channel" });
   const body = useWatch({ control, name: "body" });
   const subject = SUBJECT[channel];
+  // A subject line is no template name, and the other way round.
+  useEffect(() => {
+    if (state.form.formState.dirtyFields.channel) {
+      setValue("subject", channel === campaign?.channel ? (campaign.subject ?? "") : "");
+      clearErrors("subject");
+    }
+    // Only when the channel changes, not while typing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [channel]);
   if (segments.data?.items.length === 0) {
     return (
       <EmptyState title="Create a segment first">
@@ -297,12 +307,12 @@ export function CampaignPage() {
           title={`${qty(c.stats.simulated)} ${c.stats.simulated === 1 ? "message" : "messages"} simulated, nothing was sent`}
           className="mb-5"
         >
-          No {MARKETING_CHANNELS[c.channel]} provider was connected when this campaign ran.
+          No {inText(c.channel)} provider was connected when this campaign ran.
         </Notice>
       ) : (
         c.sandbox && (
           <Notice tone="wait" title="Sandbox" className="mb-5">
-            No {MARKETING_CHANNELS[c.channel]} provider is connected. This campaign would only be simulated.
+            No {inText(c.channel)} provider is connected. This campaign would only be simulated.
           </Notice>
         )
       )}
@@ -373,7 +383,7 @@ export function CampaignPage() {
                 id: "when",
                 header: "Time",
                 from: "sm",
-                cell: (m) => formatDateTime(m.sent_at ?? m.next_attempt_at, tz),
+                cell: (m) => formatDateTime(m.sent_at ?? m.next_attempt_at ?? m.updated_at, tz),
               },
             ]}
           />
@@ -446,7 +456,7 @@ function ScheduleForm({ campaign, onDone }: { campaign: Campaign; onDone: () => 
         {audience.data ? (
           <>
             <span className="figure-type text-2xl">{qty(audience.data.reachable)}</span> of {qty(audience.data.total)}{" "}
-            customers in {campaign.segment_name} can be reached by {MARKETING_CHANNELS[campaign.channel]}.
+            customers in {campaign.segment_name} can be reached by {inText(campaign.channel)}.
           </>
         ) : audience.error ? (
           <span className="text-bad-ink">{errorMessage(audience.error)}</span>
@@ -455,8 +465,8 @@ function ScheduleForm({ campaign, onDone }: { campaign: Campaign; onDone: () => 
         )}
       </p>
       <p className="text-sm text-ink-2">
-        Only approved customers who agreed to {MARKETING_CHANNELS[campaign.channel]} messages are contacted. This is
-        checked again when each message goes out.
+        Only approved customers who agreed to {inText(campaign.channel)} messages are contacted. This is checked again
+        when each message goes out.
       </p>
       {campaign.sandbox && (
         <Notice tone="wait">No provider is connected: messages will be simulated and nobody receives anything.</Notice>

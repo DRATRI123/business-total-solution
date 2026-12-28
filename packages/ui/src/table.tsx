@@ -87,7 +87,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                       key={c.id}
                       scope="col"
                       className={cn(
-                        "head-type px-3 py-2.5 whitespace-nowrap first:pl-4 last:pr-4 sm:first:pl-5 sm:last:pr-5",
+                        "head-type px-2 py-2.5 sm:px-3 whitespace-nowrap first:pl-4 last:pr-4 sm:first:pl-5 sm:last:pr-5",
                         cellClass(c),
                       )}
                     >
@@ -102,7 +102,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                   Array.from({ length: 6 }, (_, i) => (
                     <tr key={i} className="border-b border-line last:border-0">
                       {columns.map((c, j) => (
-                        <td key={c.id} className={cn("px-3 py-3 first:pl-5", cellClass(c))}>
+                        <td key={c.id} className={cn("px-2 py-3 sm:px-3 first:pl-5", cellClass(c))}>
                           <Skeleton className={cn(j === 0 ? "w-40" : "w-20", c.align === "right" && "ml-auto")} />
                         </td>
                       ))}
@@ -132,7 +132,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                       <td
                         key={c.id}
                         className={cn(
-                          "px-3 py-2.5 align-top first:pl-4 last:pr-4 sm:first:pl-5 sm:last:pr-5",
+                          "px-2 py-2.5 sm:px-3 align-top first:pl-4 last:pr-4 sm:first:pl-5 sm:last:pr-5",
                           cellClass(c),
                         )}
                       >
@@ -148,7 +148,10 @@ export function DataTable<T>(props: DataTableProps<T>) {
                     {columns.map((c) => (
                       <td
                         key={c.id}
-                        className={cn("px-3 py-2.5 first:pl-4 last:pr-4 sm:first:pl-5 sm:last:pr-5", cellClass(c))}
+                        className={cn(
+                          "px-2 py-2.5 sm:px-3 first:pl-4 last:pr-4 sm:first:pl-5 sm:last:pr-5",
+                          cellClass(c),
+                        )}
                       >
                         {c.footer}
                       </td>

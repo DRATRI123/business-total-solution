@@ -1,7 +1,7 @@
 import { Command } from "cmdk";
 import { ChevronsUpDown, X } from "lucide-react";
 import { Popover } from "radix-ui";
-import { useState, type ReactNode, type Ref } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode, type Ref } from "react";
 import { cn } from "./cn";
 import { inputClass, useFieldControl } from "./fields";
 
@@ -16,6 +16,8 @@ export interface ComboboxProps<T> {
   itemKey: (item: T) => string;
   renderItem: (item: T) => ReactNode;
   loading?: boolean;
+  /** The items still belong to an earlier query. */
+  stale?: boolean;
   error?: string | null;
   placeholder: string;
   searchLabel: string;
@@ -29,12 +31,33 @@ export interface ComboboxProps<T> {
 export function Combobox<T>({ triggerRef, ...props }: ComboboxProps<T>) {
   const [open, setOpen] = useState(false);
   const control = useFieldControl();
-  const { items } = props;
+  const { items, stale } = props;
+  const keys = items?.map(props.itemKey) ?? [];
+  const [active, setActive] = useState("");
+  const current = stale ? "" : keys.includes(active) ? active : (keys[0] ?? "");
+  // Enter pressed before the results arrived, as barcode scanners do.
+  const waiting = useRef(false);
+  const choose = (item: T) => {
+    props.onSelect(item);
+    setOpen(false);
+    props.onQueryChange("");
+  };
+  const settle = useEffectEvent(() => {
+    if (!waiting.current) return;
+    waiting.current = false;
+    if (open && items?.length === 1) choose(items[0]!);
+  });
+  useEffect(() => {
+    if (stale || !items) return;
+    const timer = setTimeout(settle);
+    return () => clearTimeout(timer);
+  }, [stale, items]);
   return (
     <Popover.Root
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
+        waiting.current = false;
         if (!o) props.onQueryChange("");
       }}
     >
@@ -42,6 +65,7 @@ export function Combobox<T>({ triggerRef, ...props }: ComboboxProps<T>) {
         <Popover.Trigger asChild>
           <button
             {...control}
+            aria-required={undefined}
             ref={triggerRef}
             type="button"
             aria-haspopup="dialog"
@@ -79,7 +103,21 @@ export function Combobox<T>({ triggerRef, ...props }: ComboboxProps<T>) {
           sideOffset={4}
           className="z-50 w-[max(var(--radix-popover-trigger-width),18rem)] max-w-[calc(100vw-2rem)] overflow-hidden rounded-md border border-line bg-surface shadow-pop"
         >
-          <Command shouldFilter={false} label={props.searchLabel}>
+          <Command
+            shouldFilter={false}
+            label={props.searchLabel}
+            value={current}
+            onValueChange={setActive}
+            onKeyDownCapture={(e) => {
+              // cmdk keeps an old row selected while new results load, so it must not see Enter.
+              if (e.key !== "Enter" || e.nativeEvent.isComposing || !(e.target instanceof HTMLInputElement)) return;
+              e.preventDefault();
+              e.stopPropagation();
+              waiting.current = !!stale;
+              const item = stale ? undefined : items?.[keys.indexOf(current)];
+              if (item) choose(item);
+            }}
+          >
             <Command.Input
               autoFocus
               value={props.query}
@@ -108,11 +146,7 @@ export function Combobox<T>({ triggerRef, ...props }: ComboboxProps<T>) {
                   <Command.Item
                     key={props.itemKey(item)}
                     value={props.itemKey(item)}
-                    onSelect={() => {
-                      props.onSelect(item);
-                      setOpen(false);
-                      props.onQueryChange("");
-                    }}
+                    onSelect={() => choose(item)}
                     className="cursor-pointer rounded-sm px-2.5 py-1.5 data-[selected=true]:bg-brand-soft pointer-coarse:py-2.5"
                   >
                     {props.renderItem(item)}

@@ -58,7 +58,7 @@ function useControl() {
     id: field.id,
     "aria-describedby": field.describedBy,
     "aria-invalid": field.invalid || undefined,
-    "aria-required": field.required,
+    "aria-required": field.required || undefined,
   };
 }
 export const useFieldControl = useControl;

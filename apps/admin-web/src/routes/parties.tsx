@@ -1,5 +1,5 @@
 import type { Customer, PartyLedger, Supplier } from "@businessos/api-client";
-import { downloadCsv, formatDate, inr, isNegative, isZero, stateLabel } from "@businessos/format";
+import { downloadCsv, formatDate, inr, isNegative, isZero, stateLabel, plain } from "@businessos/format";
 import {
   Button,
   DataTable,
@@ -170,7 +170,7 @@ function CustomerForm({ customer, onDone }: { customer?: Customer; onDone: (c: C
       state_code: start?.state_code ?? "",
       billing_address: start?.billing_address ?? "",
       shipping_address: start?.shipping_address ?? "",
-      credit_limit: start ? (start.credit_limit ?? "") : "0",
+      credit_limit: start ? plain(start.credit_limit) : "0",
       credit_days: String(start?.credit_days ?? 0),
       price_list_id: start?.price_list_id ?? "",
       territory_id: start?.territory_id ?? "",

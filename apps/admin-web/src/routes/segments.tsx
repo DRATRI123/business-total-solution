@@ -225,7 +225,7 @@ function SegmentForm({ segment, onDone }: { segment?: Segment; onDone: () => voi
           {rules.map((r, i) => (
             <li
               key={i}
-              className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 rounded-md bg-sunken p-3 sm:grid-cols-[13rem_7.5rem_minmax(0,1fr)_auto]"
+              className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 rounded-md bg-sunken p-3 sm:grid-cols-[13rem_7.5rem_minmax(0,1fr)_auto]"
             >
               <Select
                 aria-label={`Rule ${i + 1}`}

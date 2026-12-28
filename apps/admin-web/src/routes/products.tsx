@@ -1,5 +1,5 @@
 import type { Category, Product } from "@businessos/api-client";
-import { dec, inr, percent, qty, sum } from "@businessos/format";
+import { dec, inr, percent, qty, sum, plain } from "@businessos/format";
 import {
   Badge,
   Button,
@@ -226,11 +226,18 @@ function ProductForm({ product, onSaved }: { product?: Product; onSaved: (p: Pro
       brand: product?.brand ?? "",
       description: product?.description ?? "",
       hsn_code: product?.hsn_code ?? "",
-      gst_rate: product?.gst_rate ?? "",
+      gst_rate: plain(product?.gst_rate),
       unit: product?.unit ?? "pcs",
       track_batches: product?.track_batches ?? true,
       is_active: product?.is_active ?? true,
-      variants: product?.variants.map((v) => ({ ...v, barcode: v.barcode ?? "", mrp: v.mrp ?? "" })) ?? [blankVariant],
+      variants: product?.variants.map((v) => ({
+        ...v,
+        barcode: v.barcode ?? "",
+        mrp: plain(v.mrp),
+        sale_price: plain(v.sale_price),
+        purchase_price: plain(v.purchase_price),
+        reorder_level: plain(v.reorder_level),
+      })) ?? [blankVariant],
     },
     submit: (v) =>
       product

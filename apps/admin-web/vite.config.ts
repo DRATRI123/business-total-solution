@@ -3,8 +3,8 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
 const proxy = {
-  "/api/marketing": "http://localhost:8090",
-  "/api": "http://localhost:8080",
+  "/api/marketing": process.env.MARKETING_URL ?? "http://localhost:8090",
+  "/api": process.env.API_URL ?? "http://localhost:8080",
 };
 
 export default defineConfig({

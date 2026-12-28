@@ -5,7 +5,7 @@ import { useState } from "react";
 import { api } from "../lib/api";
 import { useListState } from "../lib/hooks";
 import { METHODS, options } from "../lib/labels";
-import { AppPage, FilterSelect, Filters, PagedTable, TextLink, Two } from "../lib/list";
+import { AppPage, FilterSelect, Filters, PagedTable, TextLink, Two, DocNo } from "../lib/list";
 import { useCan, useTimezone } from "../lib/session-store";
 import { PaymentDialog } from "./payment-dialog";
 
@@ -54,7 +54,11 @@ export function PaymentsPage() {
           </EmptyState>
         }
         columns={[
-          { id: "no", header: "Number", cell: (p) => <Two top={p.payment_no} sub={formatDateTime(p.paid_at, tz)} /> },
+          {
+            id: "no",
+            header: "Number",
+            cell: (p) => <Two top={<DocNo no={p.payment_no} />} sub={formatDateTime(p.paid_at, tz)} />,
+          },
           {
             id: "party",
             header: "Party",

@@ -52,6 +52,7 @@ function RemotePicker<T>({
       onQueryChange={setText}
       items={result.data?.items}
       loading={result.isPending}
+      stale={text.trim() !== q || result.isPlaceholderData || result.isPending}
       error={result.error ? errorMessage(result.error) : null}
       itemKey={itemKey}
       renderItem={renderItem}

@@ -1,5 +1,5 @@
 import type { PriceList, PriceListItem } from "@businessos/api-client";
-import { dec, inr, qty } from "@businessos/format";
+import { dec, inr, qty, plain } from "@businessos/format";
 import {
   Badge,
   Button,
@@ -167,7 +167,7 @@ export function PriceListPage() {
           empty={<EmptyState title="No prices in this list" />}
           columns={[
             { id: "name", header: "Product", cell: (i) => <Two top={i.name} sub={i.sku} /> },
-            { id: "min", header: "From quantity", align: "right", cell: (i) => qty(i.min_qty) },
+            { id: "min", header: "From qty", align: "right", cell: (i) => qty(i.min_qty) },
             { id: "price", header: "Price", align: "right", cell: (i) => inr(i.price) },
           ]}
         />
@@ -226,7 +226,13 @@ function ItemsForm({
   const state = useApiForm({
     schema: itemsSchema,
     defaults: {
-      items: items.map(({ variant_id, name, sku, min_qty, price }) => ({ variant_id, name, sku, min_qty, price })),
+      items: items.map(({ variant_id, name, sku, min_qty, price }) => ({
+        variant_id,
+        name,
+        sku,
+        min_qty: plain(min_qty),
+        price: plain(price),
+      })),
     },
     submit: (v) =>
       api.priceLists.replaceItems(
@@ -260,7 +266,7 @@ function ItemsForm({
                 name: v.name,
                 sku: v.sku,
                 min_qty: breaks ? "" : "1",
-                price: breaks ? "" : v.sale_price,
+                price: breaks ? "" : plain(v.sale_price),
               });
             }}
           />
@@ -282,10 +288,17 @@ function ItemsForm({
           { id: "name", header: "Product", cell: (f) => <Two top={f.name} sub={f.sku} /> },
           {
             id: "min",
-            header: "From quantity",
+            header: "From qty",
             align: "right",
             className: "w-32 sm:w-40",
-            cell: (f) => <DecimalField name={`items.${f.i}.min_qty`} label={`From quantity for ${f.name}`} hideLabel />,
+            cell: (f) => (
+              <DecimalField
+                name={`items.${f.i}.min_qty`}
+                label={`From quantity for ${f.name}`}
+                hideLabel
+                className="min-w-16"
+              />
+            ),
           },
           {
             id: "price",
@@ -293,7 +306,7 @@ function ItemsForm({
             align: "right",
             className: "w-32 sm:w-44",
             cell: (f) => (
-              <DecimalField name={`items.${f.i}.price`} label={`Price for ${f.name}`} hideLabel prefix="₹" />
+              <DecimalField name={`items.${f.i}.price`} label={`Price for ${f.name}`} hideLabel className="min-w-20" />
             ),
           },
           {

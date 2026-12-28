@@ -36,7 +36,7 @@ export function Dialog({
           // A stray click must not throw away what was typed.
           onPointerDownOutside={(e) => e.preventDefault()}
           className={cn(
-            "fixed z-50 flex flex-col bg-surface text-ink shadow-pop outline-none print:hidden",
+            "fixed z-50 flex flex-col overflow-hidden bg-surface text-ink shadow-pop outline-none print:hidden",
             kind === "dialog"
               ? "inset-x-0 bottom-0 max-h-[92dvh] animate-[ui-rise_.18s_ease-out] rounded-t-lg sm:top-1/2 sm:bottom-auto sm:mx-auto sm:max-h-[88dvh] sm:w-[calc(100%-2rem)] sm:-translate-y-1/2 sm:rounded-lg"
               : "inset-y-0 right-0 w-full animate-[ui-side_.22s_cubic-bezier(.2,.8,.2,1)]",

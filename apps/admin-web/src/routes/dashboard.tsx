@@ -47,20 +47,31 @@ function Summary({ d }: { d: DashboardSummary }) {
         <Panel>
           <p className="text-ink-2">Net sales before GST</p>
           <p className="figure-type mt-0.5 text-3xl">{inr(d.net_sales)}</p>
-          <p className="mt-1 mb-4 text-sm text-ink-2">
-            {diff ? (
-              <>
-                <span className={cn("font-[600]", diff.lt(0) ? "text-bad-ink" : "text-ok-ink")}>
-                  {percent(diff.abs())} {diff.lt(0) ? "less" : "more"}
-                </span>{" "}
-                than the {inr(d.previous_net_sales)} of the period before
-              </>
-            ) : (
-              "No sales in the period before to compare with"
-            )}
-            , from {qty(d.invoice_count)} {d.invoice_count === 1 ? "invoice" : "invoices"}
-          </p>
-          <DayColumns label="Net sales" points={d.sales_by_day.map((p) => ({ date: p.date, value: p.net_sales }))} />
+          {d.invoice_count === 0 ? (
+            <EmptyState title="No sales in this period">
+              Invoices and counter bills show up here, day by day.
+            </EmptyState>
+          ) : (
+            <>
+              <p className="mt-1 mb-4 text-sm text-ink-2">
+                {qty(d.invoice_count)} {d.invoice_count === 1 ? "invoice" : "invoices"}.{" "}
+                {diff ? (
+                  <>
+                    <span className={cn("font-[600]", diff.lt(0) ? "text-bad-ink" : "text-ok-ink")}>
+                      {percent(diff.abs())} {diff.lt(0) ? "less" : "more"}
+                    </span>{" "}
+                    than the {inr(d.previous_net_sales)} of the period before.
+                  </>
+                ) : (
+                  "There were no sales in the period before."
+                )}
+              </p>
+              <DayColumns
+                label="Net sales"
+                points={d.sales_by_day.map((p) => ({ date: p.date, value: p.net_sales }))}
+              />
+            </>
+          )}
         </Panel>
         <Attention d={d} />
       </div>

@@ -68,7 +68,14 @@ export function errorMessage(e: unknown) {
       return sentence(e.message);
   }
 }
+/** The server names fields as `items[0].unit_price: is required`; people count lines from 1. */
+const readable = (s: string) =>
+  s.replace(/^\s*([a-z_]+(?:(?:\[\d+\]|\.\d+)?\.?[a-z_]*)*): /, (_, path: string) => {
+    const line = /\[(\d+)\]|\.(\d+)/.exec(path);
+    const name = path.slice(path.lastIndexOf(".") + 1).replace(/_/g, " ");
+    return `${line ? `line ${Number(line[1] ?? line[2]) + 1}, ` : ""}${name} `;
+  });
 export const sentence = (s: string) => {
-  const t = s.trim();
+  const t = readable(s).trim();
   return t && t[0]!.toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? "" : ".");
 };

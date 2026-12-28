@@ -1,5 +1,5 @@
 import type { InvoiceItem } from "@businessos/api-client";
-import { dec, sum } from "@businessos/format";
+import { dec, isZero, percent, sum } from "@businessos/format";
 
 type TaxedLine = Pick<InvoiceItem, "hsn_code" | "gst_rate" | "taxable" | "cgst" | "sgst" | "igst">;
 
@@ -36,3 +36,6 @@ export function hsnSummary(items: readonly TaxedLine[]): HsnRow[] {
     };
   });
 }
+
+export const priceNote = (l: { price_includes_tax: boolean; discount_percent: string }) =>
+  `${l.price_includes_tax ? "with GST" : "plus GST"}${isZero(l.discount_percent) ? "" : `, ${percent(l.discount_percent)} off`}`;

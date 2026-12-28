@@ -103,7 +103,7 @@ function PurchaseOrderForm({ defaultWarehouse }: { defaultWarehouse: string }) {
       name: v.name,
       sku: v.sku,
       quantity: "",
-      unit_cost: cost && !isZero(cost) ? cost : "",
+      unit_cost: cost && !isZero(cost) ? dec(cost).toFixed() : "",
     });
   };
 
@@ -153,7 +153,14 @@ function PurchaseOrderForm({ defaultWarehouse }: { defaultWarehouse: string }) {
               header: "Quantity",
               align: "right",
               className: "w-28 sm:w-36",
-              cell: (f, i) => <DecimalField name={`items.${i}.quantity`} label={`Quantity of ${f.name}`} hideLabel />,
+              cell: (f, i) => (
+                <DecimalField
+                  name={`items.${i}.quantity`}
+                  label={`Quantity of ${f.name}`}
+                  hideLabel
+                  className="min-w-16"
+                />
+              ),
             },
             {
               id: "cost",
@@ -161,7 +168,12 @@ function PurchaseOrderForm({ defaultWarehouse }: { defaultWarehouse: string }) {
               align: "right",
               className: "w-32 sm:w-40",
               cell: (f, i) => (
-                <DecimalField name={`items.${i}.unit_cost`} label={`Cost of ${f.name}`} hideLabel prefix="₹" />
+                <DecimalField
+                  name={`items.${i}.unit_cost`}
+                  label={`Cost of ${f.name}`}
+                  hideLabel
+                  className="min-w-20"
+                />
               ),
             },
             {
@@ -269,7 +281,7 @@ function ReceiptForm({ po, defaultWarehouse }: { po?: PurchaseOrder; defaultWare
           left: i.left,
           ...blankBatch,
           quantity: i.left,
-          unit_cost: i.unit_cost,
+          unit_cost: dec(i.unit_cost).toFixed(),
         })),
     },
     submit: (v, intent) => {

@@ -1,3 +1,4 @@
+import { priceNote } from "../lib/invoice";
 import type { Invoice } from "@businessos/api-client";
 import {
   dec,
@@ -46,6 +47,7 @@ import {
   Status,
   TextLink,
   Two,
+  DocNo,
 } from "../lib/list";
 import { TotalsBlock } from "../lib/quote";
 import * as s from "../lib/schema";
@@ -102,7 +104,11 @@ export function InvoicesPage() {
             header: "Invoice",
             cell: (i) => (
               <Two
-                top={<TextLink to={`/invoices/${i.id}`}>{i.invoice_no}</TextLink>}
+                top={
+                  <TextLink to={`/invoices/${i.id}`}>
+                    <DocNo no={i.invoice_no} />
+                  </TextLink>
+                }
                 sub={formatDate(i.invoice_date)}
               />
             ),
@@ -214,15 +220,9 @@ export function InvoicePage() {
                 header: "Price",
                 align: "right",
                 from: "sm",
-                cell: (l) => <Two top={inr(l.unit_price)} sub={l.price_includes_tax ? "with GST" : "plus GST"} />,
+                cell: (l) => <Two top={inr(l.unit_price)} sub={priceNote(l)} />,
               },
-              {
-                id: "disc",
-                header: "Discount",
-                align: "right",
-                from: "lg",
-                cell: (l) => !isZero(l.discount_percent) && percent(l.discount_percent),
-              },
+
               { id: "taxable", header: "Taxable", align: "right", from: "md", cell: (l) => inr(l.taxable) },
               { id: "gst", header: "GST", align: "right", from: "md", cell: (l) => percent(l.gst_rate) },
               { id: "total", header: "Total", align: "right", cell: (l) => inr(l.line_total) },
@@ -239,7 +239,9 @@ export function InvoicePage() {
                   {
                     id: "no",
                     header: "Credit note",
-                    cell: (c) => <Two top={c.credit_note_no} sub={formatTimestampDate(c.created_at, tz)} />,
+                    cell: (c) => (
+                      <Two top={<DocNo no={c.credit_note_no} />} sub={formatTimestampDate(c.created_at, tz)} />
+                    ),
                   },
                   { id: "reason", header: "Reason", cell: (c) => c.reason },
                   { id: "total", header: "Amount", align: "right", cell: (c) => inr(c.grand_total) },
@@ -417,12 +419,16 @@ export function CreditNotesPage() {
           {
             id: "no",
             header: "Credit note",
-            cell: (c) => <Two top={c.credit_note_no} sub={formatTimestampDate(c.created_at, tz)} />,
+            cell: (c) => <Two top={<DocNo no={c.credit_note_no} />} sub={formatTimestampDate(c.created_at, tz)} />,
           },
           {
             id: "invoice",
             header: "Invoice",
-            cell: (c) => <TextLink to={`/invoices/${c.invoice_id}`}>{c.invoice_no}</TextLink>,
+            cell: (c) => (
+              <TextLink to={`/invoices/${c.invoice_id}`}>
+                <DocNo no={c.invoice_no} />
+              </TextLink>
+            ),
           },
           { id: "customer", header: "Customer", from: "sm", cell: (c) => c.customer_name },
           { id: "reason", header: "Reason", from: "md", cell: (c) => c.reason },

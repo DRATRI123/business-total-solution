@@ -18,7 +18,18 @@ import { Link, useNavigate, useParams } from "react-router";
 import { api, errorMessage, refreshAll } from "../lib/api";
 import { useIntent, useListState } from "../lib/hooks";
 import { PO_STATUS, options } from "../lib/labels";
-import { AppPage, BackLink, FilterSelect, Filters, PagedTable, SectionNav, Status, TextLink, Two } from "../lib/list";
+import {
+  AppPage,
+  BackLink,
+  FilterSelect,
+  Filters,
+  PagedTable,
+  SectionNav,
+  Status,
+  TextLink,
+  Two,
+  DocNo,
+} from "../lib/list";
 import { SupplierPicker, useWarehouses } from "../lib/pickers";
 import { useCan, useTimezone } from "../lib/session-store";
 
@@ -103,7 +114,11 @@ export function PurchaseOrdersPage() {
             header: "Order",
             cell: (p) => (
               <Two
-                top={<TextLink to={`/purchases/${p.id}`}>{p.po_no}</TextLink>}
+                top={
+                  <TextLink to={`/purchases/${p.id}`}>
+                    <DocNo no={p.po_no} />
+                  </TextLink>
+                }
                 sub={formatTimestampDate(p.created_at, tz)}
               />
             ),
@@ -256,7 +271,7 @@ export function GoodsReceiptsPage() {
           {
             id: "no",
             header: "Receipt",
-            cell: (r) => <Two top={r.receipt_no} sub={formatTimestampDate(r.created_at, tz)} />,
+            cell: (r) => <Two top={<DocNo no={r.receipt_no} />} sub={formatTimestampDate(r.created_at, tz)} />,
           },
           {
             id: "supplier",

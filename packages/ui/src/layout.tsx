@@ -80,6 +80,7 @@ export function StatBand({ children, className }: { children: ReactNode; classNa
     <dl
       className={cn(
         "grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line lg:grid-flow-col lg:auto-cols-fr lg:grid-cols-none",
+        "max-lg:[&>:last-child:nth-child(odd)]:col-span-2",
         className,
       )}
     >

@@ -59,3 +59,6 @@ export function change(current: Numeric, previous: Numeric): Big | null {
   const base = dec(previous);
   return base.lte(0) ? null : dec(current).minus(base).div(base).times(100).round(1);
 }
+
+/** For input fields: "110.0000" becomes "110". Blank stays blank. */
+export const plain = (v: string | null | undefined) => (v ? dec(v).toFixed() : "");

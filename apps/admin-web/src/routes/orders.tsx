@@ -1,5 +1,6 @@
+import { priceNote } from "../lib/invoice";
 import type { Order } from "@businessos/api-client";
-import { formatDateTime, inr, isZero, percent, qty, stateLabel } from "@businessos/format";
+import { formatDateTime, inr, percent, qty, stateLabel } from "@businessos/format";
 import {
   Button,
   ConfirmDialog,
@@ -25,7 +26,18 @@ import { api, errorMessage, refreshAll } from "../lib/api";
 import { ApiFormView, CheckField, SubmitButton, TextAreaField, TextField, useApiForm } from "../lib/forms";
 import { useIntent, useListState } from "../lib/hooks";
 import { CHANNELS, ORDER_STATUS, options } from "../lib/labels";
-import { AppPage, BackLink, DateFilter, FilterSelect, Filters, PagedTable, Status, TextLink, Two } from "../lib/list";
+import {
+  AppPage,
+  BackLink,
+  DateFilter,
+  FilterSelect,
+  Filters,
+  PagedTable,
+  Status,
+  TextLink,
+  Two,
+  DocNo,
+} from "../lib/list";
 import { CustomerPicker } from "../lib/pickers";
 import { TotalsBlock } from "../lib/quote";
 import * as s from "../lib/schema";
@@ -95,7 +107,11 @@ export function OrdersPage() {
             header: "Order",
             cell: (o) => (
               <Two
-                top={<TextLink to={`/orders/${o.id}`}>{o.order_no}</TextLink>}
+                top={
+                  <TextLink to={`/orders/${o.id}`}>
+                    <DocNo no={o.order_no} />
+                  </TextLink>
+                }
                 sub={formatDateTime(o.ordered_at, tz)}
               />
             ),
@@ -254,14 +270,7 @@ export function OrderPage() {
               header: "Price",
               align: "right",
               from: "sm",
-              cell: (i) => <Two top={inr(i.unit_price)} sub={i.price_includes_tax ? "with GST" : "plus GST"} />,
-            },
-            {
-              id: "disc",
-              header: "Discount",
-              align: "right",
-              from: "md",
-              cell: (i) => !isZero(i.discount_percent) && percent(i.discount_percent),
+              cell: (i) => <Two top={inr(i.unit_price)} sub={priceNote(i)} />,
             },
             { id: "taxable", header: "Taxable", align: "right", from: "lg", cell: (i) => inr(i.taxable) },
             { id: "gst", header: "GST", align: "right", from: "md", cell: (i) => percent(i.gst_rate) },

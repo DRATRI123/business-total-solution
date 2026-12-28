@@ -51,6 +51,9 @@ export function SectionNav({
           key={to}
           to={to}
           end
+          ref={(el) => {
+            if (el?.getAttribute("aria-current")) el.scrollIntoView({ block: "nearest", inline: "nearest" });
+          }}
           className={({ isActive }) =>
             cn(
               "-mb-px border-b-2 border-transparent py-2 whitespace-nowrap text-ink-2 hover:text-ink focus-visible:-outline-offset-2",
@@ -218,6 +221,18 @@ export const BackLink = ({ to, children }: { to: string; children: ReactNode }) 
     {children}
   </Link>
 );
+
+/** A document number that wraps only before its serial part: ORD/26-27/ 000006. */
+export const DocNo = ({ no }: { no: string }) => {
+  const cut = no.lastIndexOf("/") + 1;
+  return (
+    <>
+      <span className="whitespace-nowrap">{no.slice(0, cut)}</span>
+      <wbr />
+      <span className="whitespace-nowrap">{no.slice(cut)}</span>
+    </>
+  );
+};
 
 /** Two lines in one cell: what it is, and the detail that tells similar rows apart. */
 export const Two = ({ top, sub }: { top: ReactNode; sub?: ReactNode }) => (

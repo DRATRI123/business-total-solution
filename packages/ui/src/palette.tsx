@@ -1,6 +1,7 @@
 import { Command } from "cmdk";
 import { Search, type LucideIcon } from "lucide-react";
 import { Dialog } from "radix-ui";
+import { useState } from "react";
 
 export interface PaletteItem {
   id: string;
@@ -46,6 +47,8 @@ export function CommandPalette({
           }),
     }))
     .filter((g) => g.items.length > 0);
+  const ids = visible.flatMap((g) => g.items.map((i) => i.id));
+  const [active, setActive] = useState("");
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
@@ -55,7 +58,12 @@ export function CommandPalette({
           className="fixed inset-x-3 top-[12dvh] z-50 mx-auto max-w-xl animate-[ui-fade_.12s_ease-out] overflow-hidden rounded-lg bg-surface shadow-pop outline-none"
         >
           <Dialog.Title className="sr-only">Search and commands</Dialog.Title>
-          <Command shouldFilter={false} label="Search and commands">
+          <Command
+            shouldFilter={false}
+            label="Search and commands"
+            value={ids.includes(active) ? active : (ids[0] ?? "")}
+            onValueChange={setActive}
+          >
             <div className="flex items-center gap-3 border-b border-line px-4">
               <Search aria-hidden className="size-4 text-ink-3" />
               <Command.Input
