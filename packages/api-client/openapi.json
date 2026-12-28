@@ -2406,7 +2406,7 @@
     "/api/v1/reports/gst-summary": {
       "get": {
         "tags": ["reports"],
-        "summary": "Output tax by invoice and credit note date, input tax by the date goods were received.\nDefaults to the current month.",
+        "summary": "Output tax by invoice and credit note date, input tax claimed (as booked) by the date goods were received.\nDefaults to the current month.",
         "operationId": "get_gst_summary",
         "parameters": [
           {

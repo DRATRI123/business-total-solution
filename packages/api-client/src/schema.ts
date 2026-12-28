@@ -700,7 +700,7 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * Output tax by invoice and credit note date, input tax by the date goods were received.
+     * Output tax by invoice and credit note date, input tax claimed (as booked) by the date goods were received.
      *     Defaults to the current month.
      */
     get: operations["get_gst_summary"];

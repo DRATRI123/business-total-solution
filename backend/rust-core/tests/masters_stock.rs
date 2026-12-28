@@ -614,7 +614,7 @@ async fn gst_paid_by_an_unregistered_business_is_part_of_the_cost(pool: PgPool) 
     assert_eq!((f.account("1300").await, f.account("1301").await), (dec!(0), dec!(0)));
     let stock = app.get(&format!("/stock?variant_id={}", f.plain.as_str().unwrap())).await;
     assert_eq!(d(&stock["items"][0]["stock_value"]), dec!(560));
-    let gst = app.get("/reports/gst-summary?from=2000-01-01&to=2100-01-01").await;
+    let gst = app.get("/reports/gst-summary").await;
     assert_eq!(d(&gst["input_tax"]), dec!(0));
     app.assert_books_consistent().await;
 }
