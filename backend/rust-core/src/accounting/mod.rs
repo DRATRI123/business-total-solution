@@ -78,8 +78,7 @@ async fn close_period(
     if b.closed_until.is_some_and(|d| d >= today) {
         return Err(ApiError::field("closed_until", "must be before today"));
     }
-    let before = closed_until(&mut tx).await?;
-    ledger::close_books(&mut tx, s.org_id, b.closed_until).await?;
+    let before = ledger::close_books(&mut tx, s.org_id, b.closed_until).await?;
     let details = json!({"before": before, "after": b.closed_until});
     audit::record(&mut tx, &s, "books.closed", "organization", s.org_id, details).await?;
     tx.commit().await?;

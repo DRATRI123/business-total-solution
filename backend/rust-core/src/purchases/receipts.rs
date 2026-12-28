@@ -9,7 +9,6 @@ use businessos_contracts::{
     purchasing::{GoodsReceipt, GoodsReceiptInput},
 };
 use businessos_domain::gst::{LineAmounts, LineInput, Supply, compute_line};
-use rust_decimal::RoundingStrategy;
 use serde_json::json;
 use sqlx::postgres::PgRow;
 
@@ -220,12 +219,7 @@ async fn create_goods_receipt(
             batch_id: batch_ids[i],
         };
         // Without a GSTIN the GST paid cannot be claimed back, so it is part of the cost.
-        let cost = if warehouse.registered {
-            l.unit_cost
-        } else {
-            (amounts[i].0.total / l.quantity)
-                .round_dp_with_strategy(4, RoundingStrategy::MidpointAwayFromZero)
-        };
+        let cost = if warehouse.registered { amounts[i].0.taxable } else { amounts[i].0.total };
         shortfall += stock::receive(&mut tx, &s, k, l.quantity, cost, src).await?;
     }
 

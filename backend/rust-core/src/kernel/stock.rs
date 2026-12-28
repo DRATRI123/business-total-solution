@@ -37,8 +37,10 @@ pub struct Source<'a> {
 pub struct Issued {
     pub batch_id: Option<Uuid>,
     pub quantity: Decimal,
-    /// Average cost at the time of issue, for cost of goods sold.
-    pub unit_cost: Decimal,
+    /// What the goods cost, for cost of goods sold. The sum over all issues and receipts is the inventory account.
+    pub cost: Decimal,
+    /// Sold before it arrived: `cost` is a guess that later receipts correct.
+    pub short: bool,
 }
 
 #[derive(sqlx::FromRow)]
@@ -50,6 +52,24 @@ struct Balance {
     on_hand: Decimal,
     reserved: Decimal,
     avg_cost: Decimal,
+    value: Decimal,
+}
+
+impl Balance {
+    /// Cost of taking `qty` out: a share of the value, so nothing is left over when the shelf is empty.
+    fn cost_of(&self, qty: Decimal) -> Decimal {
+        if qty == self.on_hand {
+            self.value
+        } else if qty < self.on_hand {
+            round2(self.value * qty / self.on_hand)
+        } else {
+            round2(qty * self.avg_cost)
+        }
+    }
+}
+
+fn round4(v: Decimal) -> Decimal {
+    v.round_dp_with_strategy(4, RoundingStrategy::MidpointAwayFromZero)
 }
 
 fn insufficient(name: &str, short: Decimal) -> ApiError {
@@ -80,7 +100,7 @@ async fn lock_row(tx: &mut Tx, s: &Session, k: StockKey) -> ApiResult<Balance> {
     .execute(&mut **tx)
     .await?;
     Ok(sqlx::query_as(
-        "SELECT b.id, b.variant_id, b.batch_id, NULL::date AS expiry_date, b.on_hand, b.reserved, b.avg_cost
+        "SELECT b.id, b.variant_id, b.batch_id, NULL::date AS expiry_date, b.on_hand, b.reserved, b.avg_cost, b.value
          FROM stock_balances b WHERE b.warehouse_id = $1 AND b.variant_id = $2 AND b.batch_id IS NOT DISTINCT FROM $3 FOR UPDATE",
     )
     .bind(k.warehouse_id)
@@ -93,7 +113,7 @@ async fn lock_row(tx: &mut Tx, s: &Session, k: StockKey) -> ApiResult<Balance> {
 /// Locks every balance row of the given variants in one warehouse.
 async fn lock_variants(tx: &mut Tx, warehouse: Uuid, variants: &[Uuid]) -> ApiResult<Vec<Balance>> {
     Ok(sqlx::query_as(
-        "SELECT s.id, s.variant_id, s.batch_id, b.expiry_date, s.on_hand, s.reserved, s.avg_cost
+        "SELECT s.id, s.variant_id, s.batch_id, b.expiry_date, s.on_hand, s.reserved, s.avg_cost, s.value
          FROM stock_balances s LEFT JOIN batches b ON b.organization_id = s.organization_id AND b.id = s.batch_id
          WHERE s.warehouse_id = $1 AND s.variant_id = ANY($2) ORDER BY s.variant_id, s.id FOR UPDATE OF s",
     )
@@ -103,25 +123,26 @@ async fn lock_variants(tx: &mut Tx, warehouse: Uuid, variants: &[Uuid]) -> ApiRe
     .await?)
 }
 
-#[allow(clippy::too_many_arguments)]
+/// Moves `quantity` (signed) worth `cost` (positive) and stores the balance `b` as it is afterwards.
 async fn write(
     tx: &mut Tx,
     s: &Session,
     k: StockKey,
-    row: Uuid,
+    b: &Balance,
     quantity: Decimal,
-    release: Decimal,
     cost: Decimal,
-    new_avg: Decimal,
     src: Source<'_>,
 ) -> ApiResult<()> {
-    sqlx::query("UPDATE stock_balances SET on_hand = on_hand + $2, reserved = reserved - $3, avg_cost = $4 WHERE id = $1")
-        .bind(row)
-        .bind(quantity)
-        .bind(release)
-        .bind(new_avg)
-        .execute(&mut **tx)
-        .await?;
+    sqlx::query(
+        "UPDATE stock_balances SET on_hand = $2, reserved = $3, avg_cost = $4, value = $5 WHERE id = $1",
+    )
+    .bind(b.id)
+    .bind(b.on_hand)
+    .bind(b.reserved)
+    .bind(b.avg_cost)
+    .bind(b.value)
+    .execute(&mut **tx)
+    .await?;
     sqlx::query(
         "INSERT INTO stock_movements (id, organization_id, warehouse_id, variant_id, batch_id, quantity, kind, unit_cost, ref_type, ref_id, reason, created_by)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",
@@ -133,7 +154,7 @@ async fn write(
     .bind(k.batch_id)
     .bind(quantity)
     .bind(src.kind.as_str())
-    .bind(cost)
+    .bind(round4(cost / quantity.abs()))
     .bind(src.ref_type)
     .bind(src.ref_id)
     .bind(src.reason)
@@ -143,35 +164,90 @@ async fn write(
     Ok(())
 }
 
-/// Adds stock and folds `unit_cost` into the weighted average.
+/// Adds goods worth `amount` to a balance; returns what earlier sales really cost beyond their guess.
+async fn add(
+    tx: &mut Tx,
+    s: &Session,
+    k: StockKey,
+    b: &mut Balance,
+    qty: Decimal,
+    amount: Decimal,
+    src: Source<'_>,
+) -> ApiResult<Decimal> {
+    let before = b.on_hand;
+    let total = b.value + amount;
+    b.on_hand += qty;
+    b.value = if before >= Decimal::ZERO { total } else { round2(b.on_hand * amount / qty) };
+    b.avg_cost = if before > Decimal::ZERO { round4(b.value / b.on_hand) } else { round4(amount / qty) };
+    write(tx, s, k, b, qty, amount, src).await?;
+    Ok(total - b.value)
+}
+
+/// Adds stock that cost `amount` in total.
 ///
-/// Goods sold before they were received (offline bills) left at a guessed cost. The return value is what they
-/// really cost beyond that guess: sum it per document and pass it to [`post_shortfall_cost`].
+/// Goods sold before they were received (offline bills) left at a guessed cost. What they really cost beyond that
+/// guess is recorded per product here; the return value is that amount: sum it per document and pass it to
+/// [`post_shortfall_cost`]. Such sales have no batch, so goods that arrive in a batch cover them first.
 #[must_use = "post it with post_shortfall_cost"]
 pub async fn receive(
     tx: &mut Tx,
     s: &Session,
     k: StockKey,
     qty: Decimal,
-    unit_cost: Decimal,
+    amount: Decimal,
     src: Source<'_>,
 ) -> ApiResult<Decimal> {
     if qty <= Decimal::ZERO || qty.normalize().scale() > 3 {
         return Err(ApiError::invalid("quantity must be positive with at most 3 decimals"));
     }
-    let b = lock_row(tx, s, k).await?;
-    let avg = if b.on_hand <= Decimal::ZERO {
-        unit_cost
-    } else {
-        ((b.on_hand * b.avg_cost + qty * unit_cost) / (b.on_hand + qty))
-            .round_dp_with_strategy(4, RoundingStrategy::MidpointAwayFromZero)
-    };
-    write(tx, s, k, b.id, qty, Decimal::ZERO, unit_cost, avg, src).await?;
-    Ok(if b.on_hand < Decimal::ZERO {
-        round2(b.on_hand * b.avg_cost + qty * unit_cost - (b.on_hand + qty) * avg)
-    } else {
-        Decimal::ZERO
-    })
+    let mut b = lock_row(tx, s, k).await?;
+    let mut shortfall = add(tx, s, k, &mut b, qty, amount, src).await?;
+    // An adjustment states what was counted in that batch, so it is taken as it is.
+    if k.batch_id.is_some() && src.kind != MovementKind::Adjustment {
+        let open = StockKey { batch_id: None, ..k };
+        let mut missing: Option<Balance> = sqlx::query_as(
+            "SELECT id, variant_id, batch_id, NULL::date AS expiry_date, on_hand, reserved, avg_cost, value FROM stock_balances
+             WHERE warehouse_id = $1 AND variant_id = $2 AND batch_id IS NULL AND on_hand < 0 FOR UPDATE",
+        )
+        .bind(k.warehouse_id)
+        .bind(k.variant_id)
+        .fetch_optional(&mut **tx)
+        .await?;
+        if let Some(m) = &mut missing {
+            let covered = qty.min(-m.on_hand).min(b.on_hand - b.reserved);
+            if covered > Decimal::ZERO {
+                let src = Source {
+                    kind: MovementKind::Adjustment,
+                    reason: Some("Covers goods sold before they arrived"),
+                    ..src
+                };
+                let cost = b.cost_of(covered);
+                b.on_hand -= covered;
+                b.value -= cost;
+                write(tx, s, k, &b, -covered, cost, src).await?;
+                shortfall += add(tx, s, open, m, covered, cost, src).await?;
+            }
+        }
+    }
+    if !shortfall.is_zero() {
+        sqlx::query(
+            "INSERT INTO stock_cost_corrections (id, organization_id, variant_id, ref_type, ref_id, amount) VALUES ($1,$2,$3,$4,$5,$6)",
+        )
+        .bind(Uuid::now_v7())
+        .bind(s.org_id)
+        .bind(k.variant_id)
+        .bind(src.ref_type)
+        .bind(src.ref_id)
+        .bind(shortfall)
+        .execute(&mut **tx)
+        .await?;
+    }
+    Ok(shortfall)
+}
+
+/// What `qty` of goods sold before they arrived cost by now. Their own line only has the guess.
+pub async fn current_cost(tx: &mut Tx, s: &Session, k: StockKey, qty: Decimal) -> ApiResult<Decimal> {
+    Ok(round2(qty * lock_row(tx, s, k).await?.avg_cost))
 }
 
 /// Moves the missing cost of goods that were sold before they arrived from inventory to cost of goods.
@@ -192,6 +268,21 @@ pub async fn post_shortfall_cost(
     post(tx, s, entry).await
 }
 
+async fn take(
+    tx: &mut Tx,
+    s: &Session,
+    k: StockKey,
+    b: &mut Balance,
+    qty: Decimal,
+    src: Source<'_>,
+) -> ApiResult<Decimal> {
+    let cost = b.cost_of(qty);
+    b.on_hand -= qty;
+    b.value -= cost;
+    write(tx, s, k, b, -qty, cost, src).await?;
+    Ok(cost)
+}
+
 /// Removes unreserved stock from one specific balance (transfers, write-offs).
 pub async fn issue(
     tx: &mut Tx,
@@ -203,13 +294,26 @@ pub async fn issue(
     if qty <= Decimal::ZERO || qty.normalize().scale() > 3 {
         return Err(ApiError::invalid("quantity must be positive with at most 3 decimals"));
     }
-    let b = lock_row(tx, s, k).await?;
+    let mut b = lock_row(tx, s, k).await?;
     let available = b.on_hand - b.reserved;
     if available < qty {
         return Err(insufficient(&variant_name(tx, k.variant_id).await?, qty - available));
     }
-    write(tx, s, k, b.id, -qty, Decimal::ZERO, b.avg_cost, b.avg_cost, src).await?;
-    Ok(Issued { batch_id: k.batch_id, quantity: qty, unit_cost: b.avg_cost })
+    let cost = take(tx, s, k, &mut b, qty, src).await?;
+    Ok(Issued { batch_id: k.batch_id, quantity: qty, cost, short: false })
+}
+
+/// Best guess for goods that were never received: the average of the batches known here, or the purchase price.
+async fn likely_cost(tx: &mut Tx, k: StockKey) -> ApiResult<Decimal> {
+    Ok(sqlx::query_scalar(
+        "SELECT round(coalesce(
+           (SELECT sum(value) / sum(on_hand) FROM stock_balances WHERE warehouse_id = $1 AND variant_id = $2 AND on_hand > 0),
+           v.purchase_price), 4) FROM product_variants v WHERE v.id = $2",
+    )
+    .bind(k.warehouse_id)
+    .bind(k.variant_id)
+    .fetch_one(&mut **tx)
+    .await?)
 }
 
 /// Counter sale: takes unreserved stock first-expiry-first-out. `lines` is (variant, quantity);
@@ -252,18 +356,20 @@ pub async fn issue_fefo(
             let k = StockKey { warehouse_id, variant_id, batch_id: a.batch_id };
             let r = rows.iter_mut().find(|r| r.variant_id == variant_id && r.batch_id == a.batch_id);
             let r = r.ok_or_else(|| anyhow::anyhow!("allocated a balance that was not locked"))?;
-            r.on_hand -= a.quantity;
-            write(tx, s, k, r.id, -a.quantity, Decimal::ZERO, r.avg_cost, r.avg_cost, src).await?;
-            picked.push(Issued { batch_id: a.batch_id, quantity: a.quantity, unit_cost: r.avg_cost });
+            let cost = take(tx, s, k, r, a.quantity, src).await?;
+            picked.push(Issued { batch_id: a.batch_id, quantity: a.quantity, cost, short: false });
         }
         if short > Decimal::ZERO {
             let k = StockKey { warehouse_id, variant_id, batch_id: None };
-            let b = lock_row(tx, s, k).await?;
-            write(tx, s, k, b.id, -short, Decimal::ZERO, b.avg_cost, b.avg_cost, src).await?;
-            if let Some(r) = rows.iter_mut().find(|r| r.id == b.id) {
-                r.on_hand -= short;
+            let mut b = lock_row(tx, s, k).await?;
+            if b.on_hand.is_zero() && b.avg_cost.is_zero() {
+                b.avg_cost = likely_cost(tx, k).await?;
             }
-            picked.push(Issued { batch_id: None, quantity: short, unit_cost: b.avg_cost });
+            let cost = take(tx, s, k, &mut b, short, src).await?;
+            if let Some(r) = rows.iter_mut().find(|r| r.id == b.id) {
+                *r = b;
+            }
+            picked.push(Issued { batch_id: None, quantity: short, cost, short: true });
         }
         out.push(picked);
     }
@@ -384,19 +490,20 @@ pub async fn consume_order(
     let mut out = Vec::new();
     for r in active_reservations(tx, order_id).await? {
         let k = StockKey { warehouse_id: r.warehouse_id, variant_id: r.variant_id, batch_id: r.batch_id };
-        let b = lock_row(tx, s, k).await?;
+        let mut b = lock_row(tx, s, k).await?;
         // Offline POS sync can have sold reserved goods from under the order.
         if b.on_hand < r.quantity {
             return Err(insufficient(&variant_name(tx, r.variant_id).await?, r.quantity - b.on_hand));
         }
-        write(tx, s, k, b.id, -r.quantity, r.quantity, b.avg_cost, b.avg_cost, src).await?;
+        b.reserved -= r.quantity;
+        let cost = take(tx, s, k, &mut b, r.quantity, src).await?;
         sqlx::query("UPDATE stock_reservations SET status = 'consumed' WHERE id = $1")
             .bind(r.id)
             .execute(&mut **tx)
             .await?;
         out.push((
             r.order_item_id,
-            Issued { batch_id: r.batch_id, quantity: r.quantity, unit_cost: b.avg_cost },
+            Issued { batch_id: r.batch_id, quantity: r.quantity, cost, short: false },
         ));
     }
     Ok(out)

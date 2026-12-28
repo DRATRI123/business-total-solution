@@ -153,9 +153,10 @@ async fn update_user(
     sqlx::query("SELECT id FROM roles WHERE '*' = ANY(permissions) ORDER BY id FOR NO KEY UPDATE")
         .execute(&mut *tx)
         .await?;
+    // NO KEY: a token refresh holds the session lock, which this wants later, and only needs the user to exist.
     let before: Option<(bool, Vec<String>)> = sqlx::query_as(
         "SELECT u.is_active, r.permissions FROM users u
-         JOIN roles r ON r.organization_id = u.organization_id AND r.id = u.role_id WHERE u.id = $1 FOR UPDATE OF u",
+         JOIN roles r ON r.organization_id = u.organization_id AND r.id = u.role_id WHERE u.id = $1 FOR NO KEY UPDATE OF u",
     )
     .bind(id)
     .fetch_optional(&mut *tx)

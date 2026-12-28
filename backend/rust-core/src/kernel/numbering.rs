@@ -7,8 +7,10 @@ use crate::{
     error::{ApiError, ApiResult},
 };
 
-/// Bills a till may have printed that the server has not seen (never synced, or lost with a restore).
-const MAX_SERIAL_GAP: i64 = 10_000;
+/// Bills a till may have printed that the server has not seen (refused, or lost with a restore).
+const MAX_SERIAL_GAP: i64 = 1_000;
+/// A gap this small is a refused bill or two; more is worth a look.
+const NOTABLE_GAP: i64 = 20;
 
 /// Next gapless document number for a series ("INV", "CRN", "ORD", ...) in the fiscal year of
 /// `date`. Holds the sequence row until commit, so call it as late as possible.
@@ -27,8 +29,14 @@ pub async fn next(tx: &mut Tx, org: Uuid, series: &str, date: NaiveDate) -> ApiR
 }
 
 /// Records a serial issued by an offline device so `last_invoice_serial` stays current. An absurd jump is refused:
-/// it would leave the till without numbers for the rest of the year.
-pub async fn observe(tx: &mut Tx, org: Uuid, series: &str, date: NaiveDate, serial: i64) -> ApiResult<()> {
+/// it would leave the till without numbers for the rest of the year. Returns a remark on a jump that is only unusual.
+pub async fn observe(
+    tx: &mut Tx,
+    org: Uuid,
+    series: &str,
+    date: NaiveDate,
+    serial: i64,
+) -> ApiResult<Option<String>> {
     let last: Option<i64> =
         sqlx::query_scalar("SELECT last_no FROM document_sequences WHERE series = $1 AND fiscal_year = $2")
             .bind(series)
@@ -52,5 +60,7 @@ pub async fn observe(tx: &mut Tx, org: Uuid, series: &str, date: NaiveDate, seri
     .bind(serial)
     .execute(&mut **tx)
     .await?;
-    Ok(())
+    let missing = serial - last - 1;
+    Ok((missing > NOTABLE_GAP)
+        .then(|| format!("{missing} bill numbers of {series} before this one were not received")))
 }

@@ -393,7 +393,7 @@ async fn cursors_are_checked_and_reset_after_a_restore(pool: PgPool) {
     let app = &shop.app;
     let (cursor, ..) = pull_until(app, "", 100, |all| has(all, "warehouse", shop.warehouse)).await;
     for bad in ["x", "1:2", "a:1:2", "", &cursor[1..], &format!("{cursor}:1"), &format!("{cursor}x")] {
-        app.fails("GET", &format!("/sync/pull?cursor={bad}"), None, 422, "VALIDATION_FAILED").await;
+        app.fails("GET", &format!("/sync/pull?cursor={bad}"), None, 409, "SYNC_RESET").await;
     }
     app.get(&format!("/sync/pull?cursor={cursor}")).await;
 
@@ -402,7 +402,7 @@ async fn cursors_are_checked_and_reset_after_a_restore(pool: PgPool) {
     sqlx::query("SELECT sync_begin_new_epoch()").execute(&mut *tx).await.unwrap();
     tx.commit().await.unwrap();
     app.fails("GET", &format!("/sync/pull?cursor={cursor}"), None, 409, "SYNC_RESET").await;
-    app.fails("GET", "/sync/pull?cursor=x", None, 422, "VALIDATION_FAILED").await;
+    app.fails("GET", "/sync/pull?cursor=x", None, 409, "SYNC_RESET").await;
     let (fresh, all, _) = pull_until(app, "", 1, |all| has(all, "warehouse", shop.warehouse)).await;
     assert!(has(&all, "customer", shop.walk_in().await));
     assert_ne!(fresh.split(':').next(), cursor.split(':').next());

@@ -49,8 +49,8 @@ async fn list_stock(
         l,
         "SELECT s.warehouse_id, w.name AS warehouse_name, s.variant_id, v.sku, trim(p.name || ' ' || v.name) AS name,
                 s.batch_id, b.batch_no, b.expiry_date, s.on_hand, s.reserved, s.on_hand - s.reserved AS available,
-                v.reorder_level, round(s.on_hand * s.avg_cost, 2) AS stock_value",
-        "FROM (SELECT warehouse_id, variant_id, batch_id, on_hand, reserved, avg_cost FROM stock_balances
+                v.reorder_level, s.value AS stock_value",
+        "FROM (SELECT warehouse_id, variant_id, batch_id, on_hand, reserved, value FROM stock_balances
                UNION ALL
                SELECT coalesce($1, (SELECT id FROM warehouses WHERE is_default)), v.id, NULL, 0, 0, 0
                FROM product_variants v WHERE $3 AND NOT EXISTS (SELECT 1 FROM stock_balances o

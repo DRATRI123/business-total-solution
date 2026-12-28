@@ -371,7 +371,7 @@ async fn a_batchless_shortfall_can_be_cleared(pool: PgPool) {
     let mut tx = Db::new(pool).tenant(s.org_id).await.unwrap();
     let src =
         stock::Source { kind: MovementKind::Sale, ref_type: "test", ref_id: Uuid::now_v7(), reason: None };
-    stock::issue_fefo(
+    let sold = stock::issue_fefo(
         &mut tx,
         &s,
         id(&f.main),
@@ -383,6 +383,11 @@ async fn a_batchless_shortfall_can_be_cleared(pool: PgPool) {
     )
     .await
     .unwrap();
+    // Costed at the purchase price until it arrives.
+    assert_eq!((sold[0][0].short, sold[0][0].cost), (true, dec!(120)));
+    stock::post_shortfall_cost(&mut tx, &s, "2026-06-01".parse().unwrap(), (src.ref_id, "test"), dec!(120))
+        .await
+        .unwrap();
     tx.commit().await.unwrap();
     let line = |q: &str| vec![json!({"variant_id": f.tracked, "quantity": q})];
     f.app

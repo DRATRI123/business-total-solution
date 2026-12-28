@@ -77,7 +77,7 @@ async fn create_stock_transfer(
                 .await?;
         let to = key(b.to_warehouse_id);
         shortfall +=
-            stock::receive(&mut tx, &s, to, l.quantity, out.unit_cost, src(MovementKind::TransferIn)).await?;
+            stock::receive(&mut tx, &s, to, l.quantity, out.cost, src(MovementKind::TransferIn)).await?;
     }
     let date = today(&mut tx).await?;
     let no = numbering::next(&mut tx, s.org_id, "TRF", date).await?;

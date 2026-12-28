@@ -204,18 +204,17 @@ impl TestApp {
         }
     }
 
-    /// The inventory account shows what the goods on hand cost.
+    /// The inventory account is, to the paisa, the value of the goods on hand.
     pub async fn assert_stock_value_booked(&self) {
         let mut tx = Db::new(self.pool.clone()).tenant(self.org).await.unwrap();
-        // Every movement rounds the average cost to four decimals and its posting to two.
-        let (account, value, tolerance): (Decimal, Decimal, Decimal) = sqlx::query_as(
+        let (account, value, off): (Decimal, Decimal, i64) = sqlx::query_as(
             "SELECT (SELECT coalesce(sum(l.debit-l.credit),0) FROM journal_lines l JOIN accounts a ON a.id=l.account_id WHERE a.code='1200'),
-                    (SELECT coalesce(sum(on_hand*avg_cost),0) FROM stock_balances),
-                    (SELECT count(*) * (0.01 + 0.00005 * coalesce(sum(abs(quantity)),0)) FROM stock_movements)",
+                    (SELECT coalesce(sum(value),0) FROM stock_balances),
+                    (SELECT count(*) FROM stock_balances WHERE on_hand = 0 AND value <> 0 OR on_hand > 0 AND value < 0)",
         )
         .fetch_one(&mut *tx)
         .await
         .unwrap();
-        assert!((account - value).abs() <= tolerance, "inventory account {account}, stock value {value}");
+        assert_eq!((account, off), (value, 0), "inventory account, balances with an impossible value");
     }
 }

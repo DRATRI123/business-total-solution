@@ -50,7 +50,7 @@ impl Fx {
         let mut tx = self.tx().await;
         sqlx::query("INSERT INTO batches (id, organization_id, variant_id, batch_no, expiry_date) VALUES ($1,$2,$3,$4,$5::date)")
             .bind(id).bind(self.s.org_id).bind(self.variant).bind(no).bind(expiry).execute(&mut *tx).await.unwrap();
-        stock::receive(&mut tx, &self.s, self.key(Some(id)), qty, cost, src(MovementKind::Purchase))
+        stock::receive(&mut tx, &self.s, self.key(Some(id)), qty, qty * cost, src(MovementKind::Purchase))
             .await
             .unwrap();
         tx.commit().await.unwrap();
@@ -69,7 +69,7 @@ async fn fefo_issue_average_cost_and_offline_shortfall(pool: PgPool) {
     let soon = f.batch("S", "2027-01-01", dec!(4), dec!(40)).await;
     f.batch("X", "2026-05-31", dec!(100), dec!(1)).await;
     let mut tx = f.tx().await;
-    stock::receive(&mut tx, &f.s, f.key(Some(late)), dec!(10), dec!(60), src(MovementKind::Purchase))
+    stock::receive(&mut tx, &f.s, f.key(Some(late)), dec!(10), dec!(600), src(MovementKind::Purchase))
         .await
         .unwrap();
     let mut warn = vec![];
@@ -85,8 +85,8 @@ async fn fefo_issue_average_cost_and_offline_shortfall(pool: PgPool) {
     )
     .await
     .unwrap();
-    let got: Vec<_> = got[0].iter().map(|i| (i.batch_id.unwrap(), i.quantity, i.unit_cost)).collect();
-    assert_eq!(got, vec![(soon, dec!(4), dec!(40)), (late, dec!(2), dec!(55))]);
+    let got: Vec<_> = got[0].iter().map(|i| (i.batch_id.unwrap(), i.quantity, i.cost)).collect();
+    assert_eq!(got, vec![(soon, dec!(4), dec!(160)), (late, dec!(2), dec!(110))]);
 
     let err = stock::issue_fefo(
         &mut tx,
