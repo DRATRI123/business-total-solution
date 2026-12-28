@@ -1,0 +1,38 @@
+{
+  "name": "@businessos/admin-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p .",
+    "smoke": "node smoke/smoke.mjs",
+    "smoke:live": "node smoke/live.mjs"
+  },
+  "dependencies": {
+    "@businessos/api-client": "workspace:*",
+    "@businessos/format": "workspace:*",
+    "@businessos/ui": "workspace:*",
+    "@hookform/resolvers": "^7.0.37",
+    "@tanstack/react-query": "^5.109.0",
+    "big.js": "^7.0.1",
+    "lucide-react": "^1.96.0",
+    "radix-ui": "^1.10.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-hook-form": "^7.94.0",
+    "react-router": "^8.5.5",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/big.js": "^7.0.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.6"
+  }
+}
