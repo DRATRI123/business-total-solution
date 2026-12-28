@@ -28,8 +28,8 @@ async fn invoice(tx: &mut Tx, app: &TestApp, variant: Uuid, s: Sale<'_>) -> (Uui
     let total = s.taxable + half + half;
     sqlx::query(
         "INSERT INTO sales_orders (id, organization_id, order_no, channel, customer_id, warehouse_id, status, place_of_supply,
-           subtotal, discount_total, taxable_total, cgst_total, sgst_total, igst_total, round_off, grand_total, created_by)
-         SELECT $1, $2, $1::text, $3, $4, id, 'invoiced', '24', $5, 0, $5, $6, $6, 0, 0, $7, $8 FROM warehouses",
+           subtotal, discount_total, taxable_total, cgst_total, sgst_total, igst_total, round_off, grand_total, created_by, seller_registered)
+         SELECT $1, $2, $1::text, $3, $4, id, 'invoiced', '24', $5, 0, $5, $6, $6, 0, 0, $7, $8, true FROM warehouses",
     )
     .bind(order).bind(app.org).bind(s.channel).bind(s.customer).bind(s.taxable).bind(half).bind(total).bind(app.user)
     .execute(&mut **tx).await.unwrap();
@@ -44,8 +44,8 @@ async fn invoice(tx: &mut Tx, app: &TestApp, variant: Uuid, s: Sale<'_>) -> (Uui
     .execute(&mut **tx).await.unwrap();
     sqlx::query(
         "INSERT INTO invoice_items (id, organization_id, invoice_id, line_no, variant_id, description, hsn_code, quantity, unit_price,
-           price_includes_tax, discount_percent, gst_rate, discount, taxable, cgst, sgst, igst, line_total, unit_cost)
-         VALUES ($1,$2,$3,1,$4,'x','3004',$5,100,false,0,12,0,$6,$7,$7,0,$8,40)",
+           price_includes_tax, discount_percent, gst_rate, discount, taxable, cgst, sgst, igst, line_total, unit_cost, cost, sold_short)
+         VALUES ($1,$2,$3,1,$4,'x','3004',$5,100,false,0,12,0,$6,$7,$7,0,$8,40,$5*40,false)",
     )
     .bind(item).bind(app.org).bind(inv).bind(variant).bind(s.qty).bind(s.taxable).bind(half).bind(total)
     .execute(&mut **tx).await.unwrap();
@@ -72,8 +72,8 @@ async fn credit_note(
     .bind(id).bind(app.org).bind(inv).bind(taxable).bind(half).bind(app.user).bind(at)
     .execute(&mut **tx).await.unwrap();
     sqlx::query(
-        "INSERT INTO credit_note_items (id, organization_id, credit_note_id, invoice_item_id, quantity, restock, taxable, cgst, sgst, igst, line_total)
-         VALUES (gen_random_uuid(),$1,$2,$3,$4,$5,$6,$7,$7,0,$6+$7+$7)",
+        "INSERT INTO credit_note_items (id, organization_id, credit_note_id, invoice_item_id, quantity, restock, taxable, cgst, sgst, igst, line_total, cost)
+         VALUES (gen_random_uuid(),$1,$2,$3,$4,$5,$6,$7,$7,0,$6+$7+$7, CASE WHEN $5 THEN $4 * 40 ELSE 0 END)",
     )
     .bind(app.org).bind(id).bind(item).bind(qty).bind(restock).bind(taxable).bind(half)
     .execute(&mut **tx).await.unwrap();

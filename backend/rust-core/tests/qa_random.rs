@@ -332,22 +332,7 @@ async fn books_agree_after_random_parallel_work(pool: PgPool) {
     assert_eq!(d(&gst["output_tax"]), -(account("2100") + account("2101") + account("2102")));
     assert_eq!(d(&gst["input_tax"]), account("1300") + account("1301") + account("1302"));
 
-    // The inventory account is exact to the paisa per document, stock value to four decimals per unit.
-    let mut tx = shop.tx().await;
-    let (value, movements, units): (Decimal, i64, Decimal) = sqlx::query_as(
-        "SELECT (SELECT coalesce(sum(on_hand * avg_cost), 0) FROM stock_balances), count(*),
-                coalesce(sum(abs(quantity)), 0) FROM stock_movements",
-    )
-    .fetch_one(&mut *tx)
-    .await
-    .unwrap();
-    let drift = account("1200") - value;
-    let bound = Decimal::from(movements) * dec!(0.005) + units * dec!(0.00005);
-    println!(
-        "inventory account {} stock value {value:.4} drift {drift:.4} after {movements} movements (rounding allows {bound:.2})",
-        account("1200")
-    );
-    assert!(drift.abs() <= bound, "inventory account and stock differ by {drift}, rounding explains {bound}");
+    app.assert_stock_value_booked().await;
 }
 
 /// The same request sent five times at once takes effect once.

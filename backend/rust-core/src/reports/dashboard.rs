@@ -61,7 +61,8 @@ async fn sales_by_channel(tx: &mut Tx, from: NaiveDate, to: NaiveDate) -> ApiRes
     .await?)
 }
 
-/// Goods that came back unsellable stay in the cost of sales, as in the journal.
+/// Cost as in the journal: goods that came back unsellable stay in it, and the real cost of goods sold before they
+/// arrived counts when they arrive.
 async fn top_products(tx: &mut Tx, from: NaiveDate, to: NaiveDate) -> ApiResult<Vec<SalesByProduct>> {
     Ok(sqlx::query(
         "SELECT x.variant_id, v.sku, trim(p.name || ' ' || v.name) AS name, x.quantity, x.net_sales, x.gross_profit FROM (
@@ -69,17 +70,22 @@ async fn top_products(tx: &mut Tx, from: NaiveDate, to: NaiveDate) -> ApiResult<
                   sum(y.sales - y.cost) AS gross_profit
            FROM (
              SELECT t.organization_id, t.variant_id, t.quantity, t.taxable AS sales,
-                    round(t.quantity * t.unit_cost, 2) AS cost
+                    t.cost
              FROM invoices i JOIN invoice_items t ON t.organization_id = i.organization_id AND t.invoice_id = i.id
              WHERE i.invoice_date BETWEEN $1 AND $2
              UNION ALL
              SELECT t.organization_id, t.variant_id, -r.quantity, -r.taxable,
-                    CASE WHEN r.restock THEN -round(r.quantity * t.unit_cost, 2) ELSE 0 END
+                    -r.cost
              FROM credit_notes c JOIN organizations g ON g.id = c.organization_id
              JOIN credit_note_items r ON r.organization_id = c.organization_id AND r.credit_note_id = c.id
              JOIN invoice_items t ON t.organization_id = r.organization_id AND t.id = r.invoice_item_id
              WHERE c.created_at >= $1::date::timestamp AT TIME ZONE g.timezone
-               AND c.created_at < ($2::date + 1)::timestamp AT TIME ZONE g.timezone) y
+               AND c.created_at < ($2::date + 1)::timestamp AT TIME ZONE g.timezone
+             UNION ALL
+             SELECT k.organization_id, k.variant_id, 0, 0, k.amount
+             FROM stock_cost_corrections k JOIN organizations g ON g.id = k.organization_id
+             WHERE k.created_at >= $1::date::timestamp AT TIME ZONE g.timezone
+               AND k.created_at < ($2::date + 1)::timestamp AT TIME ZONE g.timezone) y
            GROUP BY y.organization_id, y.variant_id
            ORDER BY net_sales DESC, y.variant_id LIMIT 10) x
          JOIN product_variants v ON v.organization_id = x.organization_id AND v.id = x.variant_id

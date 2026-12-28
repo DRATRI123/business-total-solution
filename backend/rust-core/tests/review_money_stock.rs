@@ -74,14 +74,13 @@ impl Desk {
 
 /// Difference between the account and the goods, and the most that rounding can explain: half a paisa per posting,
 /// and half of the fourth decimal of the average cost for every piece that is valued with it.
-async fn drift(shop: &Shop) -> (Decimal, Decimal, Decimal) {
+async fn drift(shop: &Shop) -> (Decimal, Decimal) {
     sqlx::query_as(
         "WITH m AS (SELECT quantity, sum(quantity) OVER (PARTITION BY warehouse_id, variant_id, batch_id ORDER BY created_at, id) AS after
                     FROM stock_movements)
          SELECT (SELECT coalesce(sum(l.debit-l.credit),0) FROM journal_lines l JOIN accounts a ON a.id=l.account_id WHERE a.code='1200')
                 - (SELECT coalesce(sum(on_hand*avg_cost),0) FROM stock_balances),
-                (SELECT coalesce(sum(CASE WHEN quantity > 0 THEN 0.01 + 0.00005 * (quantity + abs(after)) ELSE 0.005 END), 0) FROM m),
-                (SELECT count(*) * (0.01 + 0.00005 * coalesce(sum(abs(quantity)),0)) FROM m)",
+                (SELECT coalesce(sum(CASE WHEN quantity > 0 THEN 0.01 + 0.00005 * (quantity + abs(after)) ELSE 0.005 END), 0) FROM m)",
     )
     .fetch_one(&mut *shop.tx().await)
     .await
@@ -179,21 +178,20 @@ async fn random_documents_below_zero(pool: PgPool) {
             _ => {}
         }
         below += (k.shop.count("SELECT count(*) FROM stock_balances WHERE on_hand < 0").await > 0) as u32;
-        let (off, justified, _) = drift(&k.shop).await;
+        let (off, justified) = drift(&k.shop).await;
         assert!(
             off.abs() <= justified,
             "step {step}, kind {kind}: off by {off}, rounding explains {justified}"
         );
     }
-    let (off, justified, harness) = drift(&k.shop).await;
-    println!(
-        "below zero after {below} steps; off by {off}, justified {justified}, assert_stock_value_booked allows {harness}"
-    );
+    let (off, justified) = drift(&k.shop).await;
+    println!("below zero after {below} steps; off by {off}, justified {justified}");
     k.app().assert_books_consistent().await;
+    k.app().assert_stock_value_booked().await;
 }
 
 /// QA-07 for a batch-tracked product: 5 sold before 10 arrive at 12. The shortfall sits on the balance without a
-/// batch, the receipt goes to the batch, so they never meet.
+/// batch, so what arrives in a batch has to cover it.
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
 async fn batch_tracked_goods_sold_before_they_arrive(pool: PgPool) {
     let mut k = Desk::new(pool).await;
@@ -205,19 +203,23 @@ async fn batch_tracked_goods_sold_before_they_arrive(pool: PgPool) {
     assert_eq!(k.books().await, (dec!(60), dec!(60)), "inventory account and cost of the 5 sold");
 }
 
-/// The manual way out for a batch-tracked product: bring the shortfall to zero at the batch's cost, take it from the batch.
+/// The goods arrive in two batches, the shortfall is larger than the first, and some come back.
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
-async fn a_batch_tracked_shortfall_can_be_corrected_by_hand(pool: PgPool) {
+async fn a_shortfall_across_batches(pool: PgPool) {
     let mut k = Desk::new(pool).await;
     let w = k.shop.warehouse;
     let v = k.tracked("A").await;
-    k.sell(w, v, "5", "20").await;
-    k.receive(w, v, Some("B1"), "10", "12").await;
-    let lines = json!([{"variant_id": v, "quantity": "5", "unit_cost": "12"},
-        {"variant_id": v, "batch": {"batch_no": "B1"}, "quantity": "-5"}]);
-    let b = json!({"warehouse_id": w, "reason": "sold before it arrived", "opening": false, "lines": lines});
-    k.app().post("/stock/adjustments", b).await;
-    assert_eq!(k.books().await, (dec!(60), dec!(60)));
+    let i = k.sell(w, v, "5", "20").await;
+    k.receive(w, v, Some("B1"), "3", "10").await;
+    // 3 cost 30, the 2 still missing are now guessed at 10.
+    assert_eq!(k.books().await, (dec!(-20), dec!(50)));
+    k.receive(w, v, Some("B2"), "10", "12").await;
+    assert_eq!(k.shop.on_hand(v).await.0, dec!(8));
+    assert_eq!(k.books().await, (dec!(96), dec!(54)));
+    k.give_back(&i, 0, dec!(5)).await;
+    assert_eq!(k.shop.on_hand(v).await.0, dec!(13));
+    k.app().assert_books_consistent().await;
+    k.app().assert_stock_value_booked().await;
 }
 
 /// The dashboard promises gross profit "as in the journal".
@@ -256,7 +258,5 @@ async fn no_goods_means_no_inventory_value(pool: PgPool) {
         k.sell(w, v, "1", "2").await;
     }
     assert_eq!(k.shop.on_hand(v).await.0, dec!(0));
-    let (_, justified, harness) = drift(&k.shop).await;
-    println!("rounding explains {justified}, assert_stock_value_booked allows {harness}");
     assert_eq!(k.books().await, (dec!(0), dec!(225)), "inventory account with an empty shelf");
 }

@@ -90,7 +90,7 @@ const RULES: &[(&str, &str, &str)] = &[
     ("PUT", "/sync/devices/{id}", "sync.manage"),
     // Any session may push; the permission is checked per mutation.
     ("POST", "/sync/push", ""),
-    ("GET", "/sync/pull", "products.read"),
+    ("GET", "/sync/pull", ""),
     ("GET", "/sync/stock", "inventory.read"),
     ("GET", "/sync/rejected", "sync.manage"),
     ("POST", "/sync/rejected/{mutation_id}/resolve", "sync.manage"),
@@ -187,6 +187,7 @@ impl World {
         Some(match (method, path) {
             ("GET", _) => return None,
             (_, "/organization") => json!({"name": format!("{m} org"), "state_code": "24"}),
+            (_, "/accounting/closed-period") => json!({"closed_until": null}),
             (_, "/users") => json!({"email": format!("{new}@example.com"), "full_name": format!("{m} user"),
                 "password": PASSWORD, "role_id": i("role"), "territory_id": i("territory")}),
             (_, "/users/{id}") => json!({"full_name": format!("{m} user"), "role_id": i("role"),

@@ -43,7 +43,12 @@ dto! {
     pub struct ApplyAdvanceRequest { pub allocations: Option<Vec<AllocationInput>> }
     pub struct ApplyAdvanceResult { pub applied: Decimal, pub available: Decimal }
     /// Nothing can be booked on or before `closed_until`; null when no period is closed.
-    pub struct ClosedPeriod { pub closed_until: Option<NaiveDate> }
+    /// The field is required, so that a misspelt one cannot open the books.
+    pub struct ClosedPeriod {
+        #[serde(deserialize_with = "Option::deserialize")]
+        #[schema(required)]
+        pub closed_until: Option<NaiveDate>
+    }
     pub struct TrialBalanceRow {
         pub account_id: Uuid,
         pub code: String,

@@ -225,8 +225,7 @@ async fn changes_while_paging_settle(pool: PgPool) {
     panic!("the customer never arrives");
 }
 
-/// Open defect: a phone that synced before the upgrade holds a cursor of three parts. The server calls it malformed
-/// (422) instead of asking for a new start, so the phone never gets master data or stock again.
+/// A phone that synced before the upgrade holds a cursor of three parts and has to be told to start again.
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
 async fn phones_from_before_the_upgrade_keep_syncing(pool: PgPool) {
     let erp = Erp::start(pool, &ALL).await;
@@ -244,7 +243,7 @@ async fn phones_from_before_the_upgrade_keep_syncing(pool: PgPool) {
     engine.sync_now().await.expect("still not syncing");
 }
 
-/// Open defect: stock is not part of the pull, so a phone whose role lost `inventory.read` keeps the levels it had.
+/// Stock is not part of the pull, so a phone whose role lost `inventory.read` has to drop its levels itself.
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
 async fn stock_goes_away_with_its_permission(pool: PgPool) {
     let erp = Erp::start(pool.clone(), &ALL).await;
@@ -268,8 +267,7 @@ async fn stock_goes_away_with_its_permission(pool: PgPool) {
     assert_eq!(store.available_stock(warehouse, erp.product).unwrap(), 0.into());
 }
 
-/// Open defect: without `products.read` every pull is refused (403), so nothing is ever removed and customers with
-/// their balances stay readable on the phone.
+/// A role without `products.read` still pulls, or customers and their balances would stay on the phone.
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
 async fn a_role_without_products_loses_the_rest_too(pool: PgPool) {
     let erp = Erp::start(pool, &ALL).await;

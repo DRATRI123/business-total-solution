@@ -157,6 +157,9 @@ pub(crate) async fn load_warehouse(tx: &mut Tx, id: Option<Uuid>) -> ApiResult<W
     .ok_or_else(|| ApiError::field("warehouse_id", "does not exist"))
 }
 
+/// Discounts are part of `pos.sell`, but one this large on a bill nobody could check is worth a look.
+const NOTABLE_DISCOUNT: Decimal = rust_decimal::dec!(25);
+
 /// How far the caller is trusted with prices.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Trust {
@@ -280,6 +283,9 @@ pub(crate) async fn price_lines(
         }
         if !item.discount_percent.is_zero() && trust == Trust::Order {
             s.require("orders.override_price")?;
+        }
+        if item.discount_percent >= NOTABLE_DISCOUNT && trust == Trust::OfflineBill {
+            warnings.push(format!("{}: {}% discount", v.name, item.discount_percent.normalize()));
         }
         let list = resolve_price(
             item.quantity,

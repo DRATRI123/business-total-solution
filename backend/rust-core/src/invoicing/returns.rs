@@ -44,7 +44,8 @@ struct Item {
     sgst: Decimal,
     igst: Decimal,
     line_total: Decimal,
-    unit_cost: Decimal,
+    cost: Decimal,
+    sold_short: bool,
 }
 
 pub(crate) async fn create(
@@ -77,7 +78,7 @@ pub(crate) async fn create(
     .await?;
     // Ordered like the stock kernel locks balances, so concurrent stock operations cannot deadlock.
     let mut items: Vec<Item> = sqlx::query_as(
-        "SELECT t.id, t.variant_id, t.batch_id, t.description, t.quantity, t.discount, t.taxable, t.cgst, t.sgst, t.igst, t.line_total, t.unit_cost,
+        "SELECT t.id, t.variant_id, t.batch_id, t.description, t.quantity, t.discount, t.taxable, t.cgst, t.sgst, t.igst, t.line_total, t.cost, t.sold_short,
                 (SELECT coalesce(sum(c.quantity), 0) FROM credit_note_items c
                  WHERE c.organization_id = t.organization_id AND c.invoice_item_id = t.id) AS returned
          FROM invoice_items t
@@ -115,7 +116,10 @@ pub(crate) async fn create(
             igst: item.igst,
             total: item.line_total,
         };
-        lines.push((index, r, split_line(&whole, item.quantity, item.returned, r.quantity)));
+        // Shares of the line, so that a complete return gives back exactly what it cost.
+        let share = |qty| round2(item.cost * qty / item.quantity);
+        let cost = share(item.returned + r.quantity) - share(item.returned);
+        lines.push((index, r, split_line(&whole, item.quantity, item.returned, r.quantity), cost));
         item.returned += r.quantity;
     }
     let sum = |f: fn(&LineAmounts) -> Decimal| lines.iter().map(|l| f(&l.2)).sum::<Decimal>();
@@ -137,7 +141,11 @@ pub(crate) async fn create(
     let id = Uuid::now_v7();
     lines.sort_by_key(|l| l.0);
     let (mut cost, mut shortfall) = (Decimal::ZERO, Decimal::ZERO);
-    for (index, r, _) in lines.iter().filter(|l| l.1.restock) {
+    for (index, r, _, line_cost) in lines.iter_mut() {
+        if !r.restock {
+            *line_cost = Decimal::ZERO;
+            continue;
+        }
         let i = &items[*index];
         let key =
             StockKey { warehouse_id: invoice.warehouse_id, variant_id: i.variant_id, batch_id: i.batch_id };
@@ -147,8 +155,11 @@ pub(crate) async fn create(
             ref_id: id,
             reason: Some(req.reason.trim()),
         };
-        shortfall += stock::receive(tx, s, key, r.quantity, i.unit_cost, source).await?;
-        cost += round2(r.quantity * i.unit_cost);
+        if i.sold_short {
+            *line_cost = stock::current_cost(tx, s, key, r.quantity).await?;
+        }
+        shortfall += stock::receive(tx, s, key, r.quantity, *line_cost, source).await?;
+        cost += *line_cost;
     }
 
     let date = today(tx).await?;
@@ -175,9 +186,9 @@ pub(crate) async fn create(
     .execute(&mut **tx)
     .await?;
     let mut q = QueryBuilder::new(
-        "INSERT INTO credit_note_items (id, organization_id, credit_note_id, invoice_item_id, quantity, restock, taxable, cgst, sgst, igst, line_total) ",
+        "INSERT INTO credit_note_items (id, organization_id, credit_note_id, invoice_item_id, quantity, restock, taxable, cgst, sgst, igst, line_total, cost) ",
     );
-    q.push_values(&lines, |mut b, (_, r, a)| {
+    q.push_values(&lines, |mut b, (_, r, a, cost)| {
         b.push_bind(Uuid::now_v7())
             .push_bind(s.org_id)
             .push_bind(id)
@@ -188,7 +199,8 @@ pub(crate) async fn create(
             .push_bind(a.cgst)
             .push_bind(a.sgst)
             .push_bind(a.igst)
-            .push_bind(a.total);
+            .push_bind(a.total)
+            .push_bind(cost);
     });
     q.build().execute(&mut **tx).await?;
     sqlx::query("UPDATE invoices SET amount_settled = amount_settled + $2 WHERE id = $1")

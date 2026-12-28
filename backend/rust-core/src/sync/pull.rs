@@ -243,7 +243,8 @@ fn permission(entity: SyncEntity) -> &'static str {
 }
 
 /// Master data changed since `cursor`, each record once per page in its current state.
-/// 409 SYNC_RESET means the cursor is from before a database restore or a change of permissions: drop it and pull from the start.
+/// Only holds what the caller may read, which can be nothing. 409 SYNC_RESET means the cursor is from before a database
+/// restore, an upgrade or a change of permissions: drop it and pull from the start.
 #[utoipa::path(get, path = "/sync/pull", tag = "sync", params(PullQuery),
     responses((status = 200, body = PullResponse), (status = "4XX", body = ErrorBody)))]
 pub(super) async fn pull_changes(
@@ -251,7 +252,6 @@ pub(super) async fn pull_changes(
     s: Session,
     Query(q): Query<PullQuery>,
 ) -> ApiResult<Json<PullResponse>> {
-    s.require("products.read")?;
     let limit = q.limit.unwrap_or(500).clamp(1, 1000);
     let mut tx = s.tx(&state).await?;
     let epoch: Uuid = sqlx::query_scalar("SELECT epoch FROM sync_epoch").fetch_one(&mut *tx).await?;
@@ -260,15 +260,16 @@ pub(super) async fn pull_changes(
     let entities =
         SyncEntity::ALL.iter().enumerate().map(|(n, e)| u32::from(s.can(permission(*e))) << n).sum();
     let mut cursor = match q.cursor.as_deref() {
-        None => Cursor { epoch, txid: 0, seq: 0, entities },
-        Some(text) => Cursor::parse(text).ok_or_else(|| ApiError::field("cursor", "is malformed"))?,
-    };
-    if (cursor.epoch, cursor.entities) != (epoch, entities) {
-        return Err(ApiError::conflict(
+        None => Some(Cursor { epoch, txid: 0, seq: 0, entities }),
+        // An unreadable cursor is from another version of the server.
+        Some(text) => Cursor::parse(text).filter(|c| (c.epoch, c.entities) == (epoch, entities)),
+    }
+    .ok_or_else(|| {
+        ApiError::conflict(
             "SYNC_RESET",
             "the server's data was restored or your permissions changed; pull again without a cursor",
-        ));
-    }
+        )
+    })?;
     // Transactions still running may commit with a lower txid, so nothing at or above xmin is handed out.
     let mut rows: Vec<(String, i64, String, Uuid)> = sqlx::query_as(
         "SELECT txid::text, seq, entity, entity_id FROM sync_changes

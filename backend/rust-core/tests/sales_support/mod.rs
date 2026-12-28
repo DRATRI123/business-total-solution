@@ -80,7 +80,7 @@ impl Shop {
             reason: None,
         };
         let (qty, cost): (Decimal, Decimal) = (qty.parse().unwrap(), cost.parse().unwrap());
-        let shortfall = stock::receive(&mut tx, &self.s, key, qty, cost, src).await.unwrap();
+        let shortfall = stock::receive(&mut tx, &self.s, key, qty, round2(qty * cost), src).await.unwrap();
         assert!(shortfall.is_zero());
         let value = round2(qty * cost);
         let entry = Entry {

@@ -3267,7 +3267,7 @@
     "/api/v1/sync/pull": {
       "get": {
         "tags": ["sync"],
-        "summary": "Master data changed since `cursor`, each record once per page in its current state.\n409 SYNC_RESET means the cursor is from before a database restore or a change of permissions: drop it and pull from the start.",
+        "summary": "Master data changed since `cursor`, each record once per page in its current state.\nOnly holds what the caller may read, which can be nothing. 409 SYNC_RESET means the cursor is from before a database\nrestore, an upgrade or a change of permissions: drop it and pull from the start.",
         "operationId": "pull_changes",
         "parameters": [
           {
@@ -4243,7 +4243,8 @@
       },
       "ClosedPeriod": {
         "type": "object",
-        "description": "Nothing can be booked on or before `closed_until`; null when no period is closed.",
+        "description": "Nothing can be booked on or before `closed_until`; null when no period is closed.\nThe field is required, so that a misspelt one cannot open the books.",
+        "required": ["closed_until"],
         "properties": {
           "closed_until": {
             "type": ["string", "null"],

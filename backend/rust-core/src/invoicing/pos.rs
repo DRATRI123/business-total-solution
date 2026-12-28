@@ -91,6 +91,9 @@ pub(crate) async fn sell(tx: &mut Tx, s: &Session, input: &PosSaleInput) -> ApiR
     }
     let warehouse_id = input.warehouse_id.or(till.as_ref().and_then(|t| t.warehouse_id));
     let warehouse = load_warehouse(tx, warehouse_id).await?;
+    if let Some(t) = till.as_ref().filter(|t| t.warehouse_id.is_some_and(|w| w != warehouse.id)) {
+        warnings.push(format!("till {} belongs to another warehouse than {}", t.code, warehouse.name));
+    }
     let trust = if till.is_some() { Trust::OfflineBill } else { Trust::Counter };
     let mut priced = price_lines(tx, s, Channel::Pos, &customer, &warehouse, &input.items, trust).await?;
     warnings.append(&mut priced.warnings);
@@ -111,7 +114,13 @@ pub(crate) async fn sell(tx: &mut Tx, s: &Session, input: &PosSaleInput) -> ApiR
             let message = format!("{} has no credit; {} is still to be paid", customer.name, total - paid);
             return Err(ApiError::conflict("CREDIT_LIMIT_EXCEEDED", message));
         }
-        customer.require_credit(tx, total - paid).await?;
+        match customer.require_credit(tx, total - paid).await {
+            // The till knew an older balance. The customer has the goods, so the debt has to be in the books.
+            Err(ApiError::Conflict { code: "CREDIT_LIMIT_EXCEEDED", message }) if till.is_some() => {
+                warnings.push(message)
+            }
+            r => r?,
+        }
     }
 
     // Order and invoice share the id the till generated.
@@ -137,7 +146,7 @@ pub(crate) async fn sell(tx: &mut Tx, s: &Session, input: &PosSaleInput) -> ApiR
     service::insert(tx, s, order, &priced).await?;
     let invoice_no = match (&input.offline, &till) {
         (Some(bill), Some(till)) => {
-            numbering::observe(tx, s.org_id, &till.code, date, till.serial).await?;
+            warnings.extend(numbering::observe(tx, s.org_id, &till.code, date, till.serial).await?);
             bill.invoice_no.clone()
         }
         _ => numbering::next(tx, s.org_id, "POS", date).await?,

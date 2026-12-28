@@ -76,17 +76,22 @@ fn books(org: Uuid) -> String {
     format!("{org}:books")
 }
 
-/// Nothing can be posted on or before `until` once this commits; waits for postings in progress.
-pub async fn close_books(tx: &mut Tx, org: Uuid, until: Option<NaiveDate>) -> ApiResult<()> {
+/// Nothing can be posted on or before `until` once this commits; waits for postings in progress. Returns the date
+/// it replaces.
+pub async fn close_books(tx: &mut Tx, org: Uuid, until: Option<NaiveDate>) -> ApiResult<Option<NaiveDate>> {
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
         .bind(books(org))
         .execute(&mut **tx)
         .await?;
+    let before =
+        sqlx::query_scalar("SELECT books_closed_until FROM organizations WHERE id = app_current_org()")
+            .fetch_one(&mut **tx)
+            .await?;
     sqlx::query("UPDATE organizations SET books_closed_until = $1 WHERE id = app_current_org()")
         .bind(until)
         .execute(&mut **tx)
         .await?;
-    Ok(())
+    Ok(before)
 }
 
 async fn require_open(tx: &mut Tx, org: Uuid, date: NaiveDate) -> ApiResult<()> {
@@ -113,12 +118,13 @@ pub async fn post(tx: &mut Tx, s: &Session, e: Entry<'_>) -> ApiResult<()> {
     if !sum.is_zero() {
         return Err(anyhow!("unbalanced journal entry for {} {}: {sum}", e.ref_type, e.ref_id).into());
     }
+    // Also when there is nothing to post: a free bill is still a document of its day.
+    require_open(tx, s.org_id, e.date).await?;
     let id = Uuid::now_v7();
     let lines: Vec<_> = e.lines.iter().filter(|l| !l.amount.is_zero()).collect();
     if lines.is_empty() {
         return Ok(());
     }
-    require_open(tx, s.org_id, e.date).await?;
     sqlx::query(
         "INSERT INTO journal_entries (id, organization_id, entry_date, ref_type, ref_id, narration, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7)",
     )

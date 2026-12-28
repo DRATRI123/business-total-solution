@@ -952,7 +952,8 @@ export interface paths {
     };
     /**
      * Master data changed since `cursor`, each record once per page in its current state.
-     *     409 SYNC_RESET means the cursor is from before a database restore or a change of permissions: drop it and pull from the start.
+     *     Only holds what the caller may read, which can be nothing. 409 SYNC_RESET means the cursor is from before a database
+     *     restore, an upgrade or a change of permissions: drop it and pull from the start.
      */
     get: operations["pull_changes"];
     put?: never;
@@ -1277,10 +1278,13 @@ export interface components {
       | "pos"
       | "phone"
       | "whatsapp";
-    /** @description Nothing can be booked on or before `closed_until`; null when no period is closed. */
+    /**
+     * @description Nothing can be booked on or before `closed_until`; null when no period is closed.
+     *     The field is required, so that a misspelt one cannot open the books.
+     */
     ClosedPeriod: {
       /** Format: date */
-      closed_until?: string | null;
+      closed_until: string | null;
     };
     CreateUserRequest: {
       email: string;

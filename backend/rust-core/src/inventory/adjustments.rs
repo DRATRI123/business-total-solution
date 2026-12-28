@@ -125,11 +125,12 @@ async fn create_stock_adjustment(
         let k = stock::StockKey { warehouse_id: b.warehouse_id, variant_id, batch_id };
         if quantity > Decimal::ZERO {
             let cost = unit_cost.unwrap_or(variants[&variant_id].purchase_price);
-            shortfall += stock::receive(&mut tx, &s, k, quantity, cost, src).await?;
-            gain += round2(quantity * cost);
+            let amount = round2(quantity * cost);
+            shortfall += stock::receive(&mut tx, &s, k, quantity, amount, src).await?;
+            gain += amount;
         } else {
             let out = stock::issue(&mut tx, &s, k, -quantity, src).await?;
-            loss += round2(out.quantity * out.unit_cost);
+            loss += out.cost;
         }
     }
     let date = today(&mut tx).await?;

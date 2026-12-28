@@ -373,8 +373,10 @@ impl SyncEngine {
         }
         let device = self.blocking(|s| s.device()).await?;
         let scope = device.as_ref().and_then(|d| d.warehouse_id);
-        if let Some(levels) = optional(self.call(|| self.transport.stock(scope)).await)? {
-            self.blocking(move |s| s.apply_stock(scope, &levels)).await?;
+        match optional(self.call(|| self.transport.stock(scope)).await)? {
+            Some(levels) => self.blocking(move |s| s.apply_stock(scope, &levels)).await?,
+            // Levels from when the role could still see them.
+            None => self.blocking(|s| s.apply_stock(None, &[])).await?,
         }
         if device.is_some()
             && let Some(devices) = optional(self.call(|| self.transport.devices()).await)?
