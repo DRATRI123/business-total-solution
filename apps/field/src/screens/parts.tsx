@@ -401,7 +401,13 @@ export function Tenders({
     <fieldset className="flex flex-col gap-3">
       <legend className="mb-1.5 font-[620]">Payment</legend>
       {entries.map((e, i) => (
-        <div key={i} className="grid grid-cols-[8.5rem_minmax(0,1fr)_auto] items-start gap-2">
+        <div
+          key={i}
+          className={cn(
+            "grid items-start gap-2",
+            entries.length > 1 ? "grid-cols-[8.5rem_minmax(0,1fr)_auto]" : "grid-cols-[8.5rem_minmax(0,1fr)]",
+          )}
+        >
           <Field label="Paid by" hideLabel>
             <Select
               value={e.method}

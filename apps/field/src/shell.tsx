@@ -1,18 +1,6 @@
 import type { Permission } from "@businessos/api-client";
 import { formatDateTime } from "@businessos/format";
-import {
-  Badge,
-  Button,
-  ConfirmDialog,
-  Dialog,
-  DialogActions,
-  Field,
-  Input,
-  Menu,
-  Notice,
-  cn,
-  toast,
-} from "@businessos/ui";
+import { Badge, Button, ConfirmDialog, Dialog, DialogActions, Field, Input, Menu, Notice, cn } from "@businessos/ui";
 import {
   CircleAlert,
   CircleUserRound,
@@ -32,7 +20,7 @@ import {
 import { useState } from "react";
 import { Link, NavLink, Outlet } from "react-router";
 import { APP, queryClient, refresh, useCan, useSession, useSyncStatus, useTimezone } from "./lib/data";
-import { Problem, useForm } from "./lib/form";
+import { Problem, tell, useForm } from "./lib/form";
 import { explain } from "./lib/labels";
 import { native, type SyncStatus } from "./lib/native";
 import { toggleTheme, useTheme } from "./lib/theme";
@@ -171,7 +159,7 @@ function SyncBar() {
           size="sm"
           icon={RefreshCw}
           disabled={s.state === "syncing"}
-          onClick={() => void native.syncNow().catch((e) => toast.error(explain(e)))}
+          onClick={() => void native.syncNow().catch((e) => tell(explain(e), "error"))}
         >
           Sync now
         </Button>

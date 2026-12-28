@@ -12,13 +12,12 @@ import {
   Panel,
   Select,
   Textarea,
-  toast,
 } from "@businessos/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useRef, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { refresh, useOrderQuote, useSession, useTimezone } from "../lib/data";
-import { Problem, blank, useForm } from "../lib/form";
+import { Problem, blank, tell, useForm } from "../lib/form";
 import { CUSTOMER_TYPES, METHODS, ORDER_CHANNELS, explain, options } from "../lib/labels";
 import { native, type Draft, type DraftOf, type LocalRecord } from "../lib/native";
 import {
@@ -40,7 +39,7 @@ function useSave(record: LocalRecord | undefined) {
   const navigate = useNavigate();
   return async (draft: Draft, message: string) => {
     const saved = record ? await native.retry(record.id, draft) : await native.save(draft);
-    toast.success(message, { description: "It is on this device and is sent as soon as there is a connection." });
+    tell(message);
     refresh();
     // Going back must not open the finished form again.
     void navigate(draft.kind === "customer.create" ? `/customers/${saved.id}` : `/records/${saved.id}`, {

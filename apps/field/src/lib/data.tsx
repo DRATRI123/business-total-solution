@@ -7,7 +7,8 @@ import { native, type AppState, type SyncStatus, type TenderEntry } from "./nati
 export const queryClient = new QueryClient({
   defaultOptions: {
     // Everything is on this device, so being offline must not pause anything.
-    queries: { networkMode: "always", retry: false, staleTime: 5_000, refetchOnWindowFocus: false },
+    // Nothing is kept for a later visit either: reading again is quick, and an old state could mislead.
+    queries: { networkMode: "always", retry: false, staleTime: 5_000, gcTime: 0, refetchOnWindowFocus: false },
     mutations: { networkMode: "always" },
   },
 });
@@ -18,9 +19,12 @@ export const STATUS_KEY = ["status"];
 /** After every write: the lists, balances, stock and counters it changes are all local and quick to read. */
 export const refresh = () => void queryClient.invalidateQueries();
 
+let latest: SyncStatus | undefined;
+
 export function followSync() {
   let seen = "";
   return native.onStatus((s) => {
+    latest = s;
     queryClient.setQueryData(STATUS_KEY, s);
     const now = [s.last_success, s.pending, s.rejected].join();
     if (now === seen) return;
@@ -42,7 +46,13 @@ export function useCan() {
   return (needed: Permission) => grants(permissions, needed);
 }
 
-export const useSyncStatus = () => useQuery<SyncStatus>({ queryKey: STATUS_KEY, queryFn: native.status });
+/** An answer that an event has overtaken on the way is out of date, and no further event may follow to correct it. */
+async function currentStatus() {
+  const before = latest;
+  const answer = await native.status();
+  return latest && latest !== before ? latest : answer;
+}
+export const useSyncStatus = () => useQuery({ queryKey: STATUS_KEY, queryFn: currentStatus });
 
 /**
  * A price for exactly the input it was asked for. `data` may still be the previous one while `current` is false,

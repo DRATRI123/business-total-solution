@@ -197,7 +197,9 @@ pub struct Refused {
 pub fn refused_records(app: Shared<'_>) -> Result<Vec<Refused>> {
     let store = app.store()?;
     let with = |status| DocumentFilter { status: Some(status), limit: Some(10_000), ..Default::default() };
-    let refused = store.documents(&with(DocumentStatus::Rejected))?;
+    let mut refused = store.documents(&with(DocumentStatus::Rejected))?;
+    // Causes before what was refused because of them.
+    refused.sort_by_key(|d| (!d.affected_by.is_empty(), d.created_at));
     let mut open = store.documents(&with(DocumentStatus::Pending))?;
     open.retain(|d| !d.affected_by.is_empty());
     open.extend(refused.iter().filter(|d| !d.affected_by.is_empty()).cloned());

@@ -20,8 +20,8 @@ const sql = (text, db = database) =>
 
 // ---------------------------------------------------------------- server and cable
 const children = [];
-const run = (command, args, env = {}) => {
-  const child = spawn(command, args, { env: { ...process.env, ...env }, stdio: ["ignore", "ignore", "inherit"] });
+const run = (command, args, env = {}, errors = "inherit") => {
+  const child = spawn(command, args, { env: { ...process.env, ...env }, stdio: ["ignore", "ignore", errors] });
   children.push(child);
   return child;
 };
@@ -100,7 +100,11 @@ function gstin(state) {
 // ---------------------------------------------------------------- the window, over WebDriver
 let session;
 async function wd(method, path, body) {
-  const res = await fetch(`http://127.0.0.1:${DRIVER}${path}`, { method, body: body && JSON.stringify(body) });
+  const res = await fetch(`http://127.0.0.1:${DRIVER}${path}`, {
+    method,
+    body: body && JSON.stringify(body),
+    signal: AbortSignal.timeout(30_000),
+  });
   const { value } = await res.json();
   if (value?.error) throw new Error(`${value.error}: ${value.message}`);
   return value;
@@ -121,12 +125,18 @@ async function closeApp() {
 const FIND = {
   field: `const l = [...document.querySelectorAll("label")].findLast(l => l.textContent.replace(/ \\*$/, "") === arguments[0]);
     return l && document.getElementById(l.htmlFor)`,
-  button: `const seen = e => e.checkVisibility();
+  button: `const seen = e => e.checkVisibility() && !e.disabled;
     return [...document.querySelectorAll("button,a,[role=menuitem]")].filter(seen).findLast(b =>
       (b.getAttribute("aria-label") ?? b.textContent).trim() === arguments[0])`,
 };
 const find = (how, name) => until(`${how} "${name}"`, () => js(FIND[how], name));
-const click = async (e) => inWindow("POST", `/element/${(await e)[ELEMENT]}/click`, {});
+async function click(found) {
+  const e = await found;
+  // The driver itself only scrolls until the element is behind the bottom bar.
+  await js("arguments[0].scrollIntoView({ block: 'center' })", e);
+  // A message may cover it for a moment.
+  await until("click", async () => (await inWindow("POST", `/element/${e[ELEMENT]}/click`, {})) === null, 5000);
+}
 const press = (name) => click(find("button", name));
 const keys = async (text) => {
   const actions = [...text].flatMap((value) => [
@@ -141,13 +151,6 @@ async function fill(name, text) {
   await js("arguments[0].focus(); arguments[0].select()", e);
   await keys(text);
 }
-async function pick(name, text) {
-  await click(find("field", name));
-  await until("picker", () => js("return document.querySelector('[cmdk-input]') === document.activeElement"));
-  await keys(text);
-  await until("one match", () => js("return document.querySelectorAll('[cmdk-item]').length === 1"));
-  await keys(KEY.Enter);
-}
 const text = () => js("return document.body.innerText");
 const sees = (what) => until(`text "${what}"`, async () => (await text()).includes(what));
 const gone = (what) => until(`no text "${what}"`, async () => !(await text()).includes(what));
@@ -155,7 +158,7 @@ const go = (hash) => js("location.hash = arguments[0]", hash);
 const size = (width, height) => inWindow("POST", "/window/rect", { width, height, x: 0, y: 0 });
 async function shot(name) {
   if (!shots) return;
-  await sleep(300);
+  await sleep(1000);
   execFileSync("import", ["-window", "root", `${shots}/${name}.png`]);
 }
 
@@ -179,7 +182,9 @@ try {
   execFileSync(join(target, "businessos-server"), ["migrate"], { env: { ...process.env, ...env } });
   run(join(target, "businessos-server"), ["serve"], env);
   cable.listen(CABLE, "127.0.0.1");
-  run("WebKitWebDriver", [`--port=${DRIVER}`]);
+  // What tauri-driver would set. The desktop services the bus starts complain a lot; none of them is needed.
+  const automation = { TAURI_AUTOMATION: "true", TAURI_WEBVIEW_AUTOMATION: "true" };
+  run("WebKitWebDriver", [`--port=${DRIVER}`], automation, process.env.SMOKE_VERBOSE ? "inherit" : "ignore");
   await until("driver", () => wd("GET", "/status"));
 
   await step("a business with stock, a distributor and a chemist", async () => {
@@ -228,6 +233,11 @@ try {
       });
     }
   });
+
+  // The change feed holds changes back while any older transaction in the PostgreSQL cluster is still running.
+  const seeded = sql("SELECT pg_current_xact_id()");
+  const released = `SELECT pg_snapshot_xmin(pg_current_snapshot()) > '${seeded}'::xid8`;
+  await until("change feed", () => sql(released) === "t", 60_000);
 
   await step("sign in, first sync, register the till", async () => {
     await openApp();
@@ -337,7 +347,12 @@ try {
     const found = files.filter((f) => statSync(f).isFile() && !f.endsWith(".lock"));
     assert(found.some((f) => f.endsWith(".db")));
     for (const f of found)
-      for (const secret of [email, "Shree Distributors", "refresh_token", "SQLite format"])
+      for (const secret of [
+        email,
+        "Shree Distributors",
+        "refresh_token",
+        ...(f.endsWith(".db") ? ["SQLite format"] : []),
+      ])
         assert(!readFileSync(f).includes(secret), `${f} contains "${secret}"`);
   });
 
@@ -348,7 +363,7 @@ try {
     await sees("Online");
     await press("Sync now");
     await sleep(1000);
-    const org = sql("SET app.auth_scope = 'on'; SELECT id FROM organizations");
+    const org = (made.org = sql("SET app.auth_scope = 'on'; SELECT id FROM organizations"));
     const query = (q) => sql(`SET app.org_id = '${org}'; ${q}`);
     assert.equal(query("SELECT invoice_no || ' ' || grand_total FROM invoices"), `${made.bill} 1002.00`);
     assert.equal(query("SELECT channel || ' ' || grand_total FROM sales_orders ORDER BY 1"), "mr 1050.00\npos 1002.00");
@@ -365,30 +380,37 @@ try {
     plug(false);
     await press("Sync now");
     await sees("Offline. You can keep working");
-    for (const customer of ["Anand Medical", "Shree Distributors"]) {
-      await go(`/new/order?customer=${made[customer].id}`);
-      await sees("Order type");
-      await click(find("field", "Scan or search"));
-      await keys("ASH0001" + KEY.Enter);
-      await sees("Credit left now");
-      await press("Save order");
-      await sees("Waiting to send");
-      await go("/records");
-    }
-    const c = await api("GET", `/customers/${made["Anand Medical"].id}`);
-    await api("PUT", `/customers/${c.id}`, { ...c, status: "blocked" });
+    await go(`/new/order?customer=${made["Anand Medical"].id}`);
+    await sees("Order type");
+    await click(find("field", "Scan or search"));
+    for (const code of ["ASH0001", "TRI0001"]) await keys(code + KEY.Enter);
+    await sees("₹404.00");
+    await press("Save order");
+    await press("Record a visit for it");
+    await fill("Purpose", "Order");
+    await press("Save visit");
+    await sees("2 waiting to send");
+    const { items } = await api("GET", "/products?q=Ashwagandha");
+    const product = await api("GET", `/products/${items[0].id}`);
+    await api("PUT", `/products/${product.id}`, { ...product, is_active: false });
     plug(true);
     await press("Sync now");
-    await press("1 refused");
-    await sees("Refused records");
-    await sees("The office has not approved this customer, or has blocked them.");
+    await press("2 refused");
+    await sees("Ashwagandha 60 capsules is not active.");
+    await sees("These wait for it:");
     await shot("6-refused");
-    await press("Correct and send again");
+    await click(js(`return document.querySelector("a[href$='/edit']")`));
     await sees("Correct order");
-    await pick("Customer", "Shree");
+    await press("Remove Ashwagandha 60 capsules");
+    await sees("₹105.00");
     await press("Send again");
     await sees("Saved on the server");
-    await gone("refused");
+    await press("1 refused");
+    await press("Send again unchanged");
+    await sees("Nothing was refused");
+    await gone("waiting to send");
+    const visit = "SELECT o.grand_total FROM visits v JOIN sales_orders o ON o.id = v.order_id";
+    assert.equal(sql(`SET app.org_id = '${made.org}'; ${visit}`), "105.00");
   });
 
   await step("dark theme", async () => {

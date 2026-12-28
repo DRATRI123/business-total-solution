@@ -1,4 +1,4 @@
-import { Notice } from "@businessos/ui";
+import { Notice, toast } from "@businessos/ui";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { explain, sentence } from "./labels";
 import { Failure } from "./native";
@@ -67,3 +67,7 @@ export const Problem = ({ children }: { children: ReactNode }) =>
   children ? <Notice tone="bad">{children}</Notice> : null;
 
 export const blank = (v: string) => v.trim() || null;
+
+/** At the top: at the bottom of a phone it would cover the button of the next form. */
+export const tell = (message: string, kind: "success" | "error" = "success") =>
+  toast[kind](message, { position: "top-center", duration: kind === "error" ? 6000 : 2000 });

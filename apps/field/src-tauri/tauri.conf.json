@@ -26,7 +26,6 @@
         "object-src": "'none'"
       },
       "dangerousDisableAssetCspModification": ["style-src"],
-      "freezePrototype": true,
       "capabilities": ["main"]
     }
   },

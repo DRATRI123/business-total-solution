@@ -122,12 +122,21 @@ export function explain(e: unknown): string {
 
 /** Why the server refused a record, and what helps. */
 export function refusal(r: LocalRecord): { reason: string; help: string } {
-  const reason = sentence(r.error_message ?? "The server gave no reason");
+  // "items[0].variant_id: Triphala is not active" says enough without the path.
+  const reason = sentence((r.error_message ?? "The server gave no reason").replace(/^\w+\[\d+\][\w.]*: /, ""));
+  if (r.affected_by.length)
+    return {
+      reason: "The record it belongs to was refused or discarded.",
+      help: "Correct that one first and then send this again. If that one was discarded, correct or discard this too.",
+    };
   switch (r.error_code) {
     case "VALIDATION_FAILED":
       return { reason, help: "Correct the record and send it again." };
     case "NOT_FOUND":
-      return { reason, help: "Something it refers to no longer exists on the server. Choose it again." };
+      return {
+        reason,
+        help: "If you have just corrected the record it belongs to, send this again. Otherwise choose again what it refers to.",
+      };
     case "FORBIDDEN":
       return { reason: "Your role does not allow this.", help: "Ask your administrator, then send it again." };
     case "CUSTOMER_NOT_APPROVED":

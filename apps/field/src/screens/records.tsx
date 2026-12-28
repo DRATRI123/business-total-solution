@@ -15,13 +15,12 @@ import {
   Panel,
   Select,
   Textarea,
-  toast,
 } from "@businessos/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router";
 import { refresh, useCan, useTimezone } from "../lib/data";
-import { Problem } from "../lib/form";
+import { Problem, tell } from "../lib/form";
 import { KINDS, METHODS, STATUS, explain, options, refusal, sentence, tenderProblem } from "../lib/labels";
 import { native, type DraftOf, type LocalRecord, type RecordFilter, type RecordStatus } from "../lib/native";
 import { CustomerFormPage, OrderPage, PaymentPage, VisitPage, type RecordOf } from "./forms";
@@ -316,7 +315,7 @@ function Refusal({ record, dependents }: { record: LocalRecord; dependents: Loca
     setError(null);
     try {
       await native.retry(record.id, null);
-      toast.success("Sending again");
+      tell("Sending again");
       refresh();
     } catch (e) {
       setError(explain(e));
@@ -329,11 +328,6 @@ function Refusal({ record, dependents }: { record: LocalRecord; dependents: Loca
       <Notice tone="bad" title={reason}>
         {help}
       </Notice>
-      {record.affected_by.length > 0 && (
-        <Notice tone="wait">
-          It depends on another record that was refused or discarded. Deal with that one first.
-        </Notice>
-      )}
       {dependents.length > 0 && (
         <div className="text-sm">
           <p className="font-[600]">These wait for it:</p>
@@ -350,7 +344,7 @@ function Refusal({ record, dependents }: { record: LocalRecord; dependents: Loca
       )}
       <Problem>{error}</Problem>
       <div className="flex flex-wrap gap-2">
-        <Button asChild variant="primary">
+        <Button asChild variant={record.affected_by.length ? "secondary" : "primary"}>
           <Link to={`/records/${record.id}/edit`}>Correct and send again</Link>
         </Button>
         <Button pending={pending} onClick={() => void again()}>
@@ -378,7 +372,7 @@ function Refusal({ record, dependents }: { record: LocalRecord; dependents: Loca
         describeError={explain}
         onConfirm={async () => {
           await native.discard(record.id, why);
-          toast.success("Discarded");
+          tell("Discarded");
           refresh();
         }}
       >
@@ -440,7 +434,7 @@ function CorrectSale({ record }: { record: RecordOf<"pos_sale.create"> }) {
         kind: "pos_sale.create",
         payload: { ...sale, customer_id: customerId, tenders: s.tenders },
       });
-      toast.success("Sending again");
+      tell("Sending again");
       refresh();
       void navigate(`/records/${record.id}`, { replace: true });
     } catch (e) {
