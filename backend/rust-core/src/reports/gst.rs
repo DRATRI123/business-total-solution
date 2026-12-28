@@ -11,7 +11,7 @@ pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new().routes(routes!(get_gst_summary))
 }
 
-/// Output tax by invoice and credit note date, input tax by the date goods were received.
+/// Output tax by invoice and credit note date, input tax claimed (as booked) by the date goods were received.
 /// Defaults to the current month.
 #[utoipa::path(get, path = "/reports/gst-summary", tag = "reports", params(DateRange),
     responses((status = 200, body = GstSummary), (status = "4XX", body = ErrorBody)))]
@@ -45,10 +45,10 @@ async fn get_gst_summary(
     .fetch_all(&mut *tx)
     .await?;
     let input_tax: Decimal = sqlx::query_scalar(
-        "SELECT coalesce(sum(g.cgst_total + g.sgst_total + g.igst_total), 0)
-         FROM goods_receipts g JOIN organizations o ON o.id = g.organization_id
-         WHERE g.created_at >= $1::date::timestamp AT TIME ZONE o.timezone
-           AND g.created_at < ($2::date + 1)::timestamp AT TIME ZONE o.timezone",
+        "SELECT coalesce(sum(l.debit - l.credit), 0)
+         FROM journal_lines l JOIN journal_entries e ON e.organization_id = l.organization_id AND e.id = l.entry_id
+         JOIN accounts a ON a.organization_id = l.organization_id AND a.id = l.account_id
+         WHERE a.code IN ('1300', '1301', '1302') AND e.ref_type = 'goods_receipt' AND e.entry_date BETWEEN $1 AND $2",
     )
     .bind(from)
     .bind(to)

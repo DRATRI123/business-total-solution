@@ -14,7 +14,7 @@ use businessos_contracts::{
 };
 use businessos_domain::{
     credit::CreditPosition,
-    gst::{LineAmounts, LineInput, Supply, compute_line, document_totals},
+    gst::{LineAmounts, LineInput, Supply, compute_line, document_totals, registration, sale_rate},
     identity::{is_email, is_gstin, is_phone, is_state_code},
     pricing::{PriceBreak, resolve_price},
 };
@@ -248,6 +248,11 @@ impl Ctx<'_> {
             _ => warehouse.state_code.clone(),
         };
         let supply = Supply::from_states(&warehouse.state_code, &place_of_supply);
+        let org = &self.me.organization;
+        let seller_gstin = registration(
+            (warehouse.gstin.as_deref(), &warehouse.state_code),
+            (org.gstin.as_deref(), &org.state_code),
+        );
         let customer_list = customer.and_then(|cu| cu.price_list_id);
         let channel_list: Option<Uuid> = self
             .c
@@ -292,7 +297,7 @@ impl Ctx<'_> {
             // A printed bill keeps the rate it was printed with.
             let gst_rate = match item.gst_rate {
                 Some(printed) if channel == Channel::Pos && !strict => printed,
-                _ => product.gst_rate,
+                _ => sale_rate(seller_gstin, product.gst_rate),
             };
             let a = compute_line(
                 &LineInput {

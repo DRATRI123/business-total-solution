@@ -15,3 +15,4 @@
 | 11 | Purchases from suppliers without a GSTIN carry no GST. | An unregistered supplier cannot charge it, so booking input credit would overstate the claim. |
 | 12 | Goods receipts post on the day received, not the supplier's invoice date. | A closed period never changes. Have your accountant confirm the input-credit timing. |
 | 13 | Invoices carry the GSTIN of the warehouse's state; stock transfers between states are refused for now. | An inter-state transfer between registrations needs its own tax invoice. |
+| 14 | A seller without a GSTIN charges no GST and claims no input credit. Affects agents 04, 06, 07, 10. | An unregistered business may not collect GST (CGST Act, section 32). |

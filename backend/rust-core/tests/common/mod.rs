@@ -67,7 +67,7 @@ impl TestApp {
     }
 
     pub async fn register(router: Router, pool: PgPool, email: &str) -> Self {
-        let body = json!({"organization_name": "Test Pharma", "state_code": "24", "gstin": null,
+        let body = json!({"organization_name": "Test Pharma", "state_code": "24", "gstin": gstin("24"),
             "full_name": "Owner", "email": email, "password": PASSWORD});
         let req = Request::post("/api/v1/auth/register").header("content-type", "application/json");
         let (status, _, v) = send(&router, req.body(body.to_string().into()).unwrap()).await;

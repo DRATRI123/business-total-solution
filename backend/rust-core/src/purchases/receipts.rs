@@ -9,6 +9,7 @@ use businessos_contracts::{
     purchasing::{GoodsReceipt, GoodsReceiptInput},
 };
 use businessos_domain::gst::{LineAmounts, LineInput, Supply, compute_line};
+use rust_decimal::RoundingStrategy;
 use serde_json::json;
 use sqlx::postgres::PgRow;
 
@@ -217,7 +218,14 @@ async fn create_goods_receipt(
             variant_id: l.variant_id,
             batch_id: batch_ids[i],
         };
-        stock::receive(&mut tx, &s, k, l.quantity, l.unit_cost, src).await?;
+        // Without a GSTIN the GST paid cannot be claimed back, so it is part of the cost.
+        let cost = if warehouse.registered {
+            l.unit_cost
+        } else {
+            (amounts[i].0.total / l.quantity)
+                .round_dp_with_strategy(4, RoundingStrategy::MidpointAwayFromZero)
+        };
+        stock::receive(&mut tx, &s, k, l.quantity, cost, src).await?;
     }
 
     let no = numbering::next(&mut tx, s.org_id, "GRN", date).await?;
@@ -283,16 +291,18 @@ async fn create_goods_receipt(
             .execute(&mut *tx)
             .await?;
     }
+    let claimable = |tax| if warehouse.registered { tax } else { Decimal::ZERO };
+    let (cgst, sgst, igst) = (claimable(t.cgst), claimable(t.sgst), claimable(t.igst));
     let entry = ledger::Entry {
         date,
         ref_type: "goods_receipt",
         ref_id: id,
         narration: format!("Goods receipt {no}, supplier invoice {supplier_invoice_no}"),
         lines: vec![
-            debit(Account::Inventory, t.taxable),
-            debit(Account::InputCgst, t.cgst),
-            debit(Account::InputSgst, t.sgst),
-            debit(Account::InputIgst, t.igst),
+            debit(Account::Inventory, t.total - cgst - sgst - igst),
+            debit(Account::InputCgst, cgst),
+            debit(Account::InputSgst, sgst),
+            debit(Account::InputIgst, igst),
             credit(Account::Payable, t.total).party(b.supplier_id),
         ],
     };

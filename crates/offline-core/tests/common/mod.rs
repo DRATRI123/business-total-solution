@@ -94,7 +94,7 @@ pub fn me(permissions: &[String]) -> auth::Me {
     serde_json::from_value(json!({
         "user": {"id": USER, "email": "a@example.com", "full_name": "A", "phone": null, "role_id": USER,
                  "role_name": "Owner", "territory_id": null, "is_active": true, "last_login_at": null},
-        "organization": {"id": ORG, "name": "Shop", "legal_name": null, "gstin": null, "state_code": "24",
+        "organization": {"id": ORG, "name": "Shop", "legal_name": null, "gstin": "24AAPFU0939F1ZV", "state_code": "24",
                  "address": null, "phone": null, "email": null, "currency": "INR", "timezone": "Asia/Kolkata"},
         "permissions": permissions,
     }))

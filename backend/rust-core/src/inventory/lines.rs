@@ -30,19 +30,26 @@ impl VariantInfo {
 
 pub(crate) struct WarehouseInfo {
     pub state_code: String,
+    /// Trades under a GSTIN, so GST paid on purchases can be claimed back.
+    pub registered: bool,
 }
 
 /// Fails unless the warehouse exists and is active; it cannot be deactivated until commit.
 pub(crate) async fn open_warehouse(tx: &mut Tx, id: Uuid) -> ApiResult<WarehouseInfo> {
-    let row: Option<(String, bool, String)> =
-        sqlx::query_as("SELECT state_code, is_active, name FROM warehouses WHERE id = $1 FOR SHARE")
-            .bind(id)
-            .fetch_optional(&mut **tx)
-            .await?;
+    let row: Option<(String, bool, String, bool)> = sqlx::query_as(
+        "SELECT w.state_code, w.is_active, w.name,
+                w.gstin IS NOT NULL OR (w.state_code = o.state_code AND o.gstin IS NOT NULL)
+         FROM warehouses w JOIN organizations o ON o.id = w.organization_id WHERE w.id = $1 FOR SHARE OF w",
+    )
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await?;
     match row {
         None => Err(ApiError::NotFound("warehouse")),
-        Some((_, false, name)) => Err(ApiError::conflict("INVALID_STATE", format!("{name} is not active"))),
-        Some((state_code, true, _)) => Ok(WarehouseInfo { state_code }),
+        Some((_, false, name, _)) => {
+            Err(ApiError::conflict("INVALID_STATE", format!("{name} is not active")))
+        }
+        Some((state_code, true, _, registered)) => Ok(WarehouseInfo { state_code, registered }),
     }
 }
 

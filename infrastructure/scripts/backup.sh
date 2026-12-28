@@ -3,6 +3,7 @@
 # Needs PGHOST/PGUSER/PGPASSWORD (or a PG service) for a role that bypasses row level security,
 # i.e. `postgres`: under the application role a dump would be refused.
 set -euo pipefail
+umask 077 # a dump holds all business data
 dir=${1:?usage: backup.sh <directory> [keep-days]}
 keep=${2:-14}
 db=${PGDATABASE:-businessos}

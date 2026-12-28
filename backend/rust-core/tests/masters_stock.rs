@@ -587,3 +587,34 @@ async fn a_used_warehouse_cannot_move_to_another_state(pool: PgPool) {
         .await;
     f.app.fails("PUT", &format!("/warehouses/{id}"), Some(wh("27")), 409, "INVALID_STATE").await;
 }
+
+#[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
+async fn gst_paid_by_an_unregistered_business_is_part_of_the_cost(pool: PgPool) {
+    let f = fixture(pool).await;
+    let app = &f.app;
+    app.put(
+        "/organization",
+        json!({"name": "Small shop", "legal_name": null, "gstin": null, "state_code": "24",
+        "address": null, "phone": null, "email": null}),
+    )
+    .await;
+    let grn = app
+        .post(
+            "/goods-receipts",
+            json!({"supplier_id": f.supplier, "warehouse_id": f.main, "supplier_invoice_no": "9",
+                "supplier_invoice_date": "2026-01-01",
+                "items": [{"variant_id": f.plain, "quantity": "10", "unit_cost": "50"}]}),
+        )
+        .await;
+    assert_eq!(
+        (d(&grn["cgst_total"]), d(&grn["grand_total"])),
+        (dec!(30), dec!(560)),
+        "the supplier's bill as billed"
+    );
+    assert_eq!((f.account("1300").await, f.account("1301").await), (dec!(0), dec!(0)));
+    let stock = app.get(&format!("/stock?variant_id={}", f.plain.as_str().unwrap())).await;
+    assert_eq!(d(&stock["items"][0]["stock_value"]), dec!(560));
+    let gst = app.get("/reports/gst-summary").await;
+    assert_eq!(d(&gst["input_tax"]), dec!(0));
+    app.assert_books_consistent().await;
+}
