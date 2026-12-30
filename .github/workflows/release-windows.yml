@@ -1,0 +1,39 @@
+# Publishes the program of a finished "Windows program" run, the very file that was tested there.
+name: Publish Windows program
+on:
+  workflow_dispatch:
+    inputs:
+      run_id: { description: "Number of the Windows program run", required: true }
+      version: { description: "Version, for example 0.1.0", required: true }
+permissions: { contents: write, actions: read }
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ inputs.run_id }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - run: |
+          [[ $RUN =~ ^[0-9]+$ && $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "check the inputs"; exit 1; }
+          read -r name result commit < <(gh api "repos/$GH_REPO/actions/runs/$RUN" --jq '"\(.path) \(.conclusion) \(.head_sha)"')
+          [[ $name == .github/workflows/windows.yml && $result == success ]] || { echo "not a passed Windows build: $name $result"; exit 1; }
+          gh run download "$RUN" --name BusinessOS-Windows --dir BusinessOS
+          test -f BusinessOS/BusinessOS.exe
+          zip -qr BusinessOS-Windows.zip BusinessOS
+          cat > notes.md <<END
+          **Test version. Use test data only.** BusinessOS for one Windows 10 or 11 PC (64-bit), with nothing else to install.
+
+          1. Download **BusinessOS-Windows.zip** below.
+          2. Right-click it and choose **Extract All**.
+          3. Double-click **Start BusinessOS.bat**. Your browser opens after a minute or two.
+
+          Windows may warn because the program has no paid signature: choose **More info**, then **Run anyway**.
+          Data, backups, updates and limits are explained in README.txt.
+
+          SHA-256 of the ZIP: \`$(sha256sum BusinessOS-Windows.zip | cut -d' ' -f1)\`
+          END
+          gh release create "v$VERSION" BusinessOS-Windows.zip --target "$commit" --prerelease \
+            --title "BusinessOS $VERSION for Windows (test version)" --notes-file notes.md
