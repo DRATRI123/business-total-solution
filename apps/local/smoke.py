@@ -15,7 +15,8 @@ from pathlib import Path
 
 EXE = str(Path(sys.argv[1]).resolve())
 WINDOWS = os.name == "nt"
-home = Path(tempfile.mkdtemp(prefix="Business OS ")) / "data folder"
+# The second argument is a folder name, such as the user name of a customer.
+home = Path(tempfile.mkdtemp(prefix="Business OS ")) / (sys.argv[2] if len(sys.argv) > 2 else "data folder")
 env = {**os.environ, "BUSINESSOS_HOME": str(home), "BUSINESSOS_NO_BROWSER": "1"}
 LOGIN = {"email": "owner@example.test", "password": "correct horse battery"}
 url = token = ""
@@ -109,7 +110,11 @@ api("POST", "/stock/adjustments", {"warehouse_id": warehouse, "reason": "Opening
     {"variant_id": variant, "batch": None, "quantity": "20", "unit_cost": "110"}]})
 sell()
 assert bills() == 1
-print("ok    a business, a product, stock and a bill")
+bill = api("GET", "/invoices/" + api("GET", "/invoices")["items"][0]["id"])
+assert api("GET", "/products/" + product["id"])["variants"][0]["sku"] == "ASH"
+returned = {"reason": "Damaged", "items": [{"invoice_item_id": bill["items"][0]["id"], "quantity": "1", "restock": True}]}
+api("POST", f"/invoices/{bill['id']}/returns", returned)
+print("ok    a business, a product, stock, a bill and a return")
 
 again = run()
 assert again.returncode == 0 and url in again.stdout, again

@@ -7,8 +7,8 @@ use businessos_domain::gst::round2;
 use serde_json::json;
 
 use super::lines::{
-    COST, MAX_LINES, check_batches, load_variants, lock_balances, open_warehouse, resolve_batch, valid_cost,
-    valid_quantity, validate_batch,
+    COST, MAX_LINES, check_batches, has_loose_stock, load_variants, open_warehouse, resolve_batch,
+    valid_cost, valid_quantity, validate_batch,
 };
 use crate::{
     kernel::{
@@ -54,17 +54,20 @@ fn validate(b: &AdjustmentRequest) -> ApiResult<()> {
     v.finish()
 }
 
-/// Bills made offline can drive the batch-less balance of a batch-tracked product below zero.
-/// Bringing that back up to zero is the one adjustment such a product accepts without a batch.
-async fn covers_shortfall(tx: &mut Tx, b: &AdjustmentRequest, l: &AdjustmentLine) -> ApiResult<bool> {
+/// Goods sold before they arrived are owed without a batch, and come back without one. Such a product takes these lines
+/// without a batch: covering what is owed, and removing what came back.
+async fn may_lack_batch(tx: &mut Tx, b: &AdjustmentRequest, l: &AdjustmentLine) -> ApiResult<bool> {
+    if l.quantity < Decimal::ZERO {
+        return has_loose_stock(tx, b.warehouse_id, l.variant_id).await;
+    }
     let on_hand: Option<Decimal> = sqlx::query_scalar(
-        "SELECT on_hand FROM stock_balances WHERE warehouse_id = $1 AND variant_id = $2 AND batch_id IS NULL FOR UPDATE",
+        "SELECT on_hand FROM stock_balances WHERE warehouse_id = $1 AND variant_id = $2 AND batch_id IS NULL",
     )
     .bind(b.warehouse_id)
     .bind(l.variant_id)
     .fetch_optional(&mut **tx)
     .await?;
-    Ok(l.quantity > Decimal::ZERO && on_hand.is_some_and(|h| h + l.quantity <= Decimal::ZERO))
+    Ok(on_hand.is_some_and(|h| h + l.quantity <= Decimal::ZERO))
 }
 
 /// Stock count corrections, write-offs and opening stock. Needs an `Idempotency-Key`.
@@ -87,13 +90,6 @@ async fn create_stock_adjustment(
     }
     open_warehouse(&mut tx, b.warehouse_id).await?;
     let variants = load_variants(&mut tx, b.lines.iter().map(|l| l.variant_id)).await?;
-    for (i, l) in b.lines.iter().enumerate() {
-        if l.batch_id.is_none() && l.batch.is_none() && covers_shortfall(&mut tx, &b, l).await? {
-            continue;
-        }
-        variants[&l.variant_id]
-            .check_batch(l.batch_id.is_some() || l.batch.is_some(), format!("lines[{i}].batch"))?;
-    }
     let known: Vec<_> = b.lines.iter().filter_map(|l| Some((l.variant_id, l.batch_id?))).collect();
     check_batches(&mut tx, &known).await?;
 
@@ -110,7 +106,14 @@ async fn create_stock_adjustment(
         lines.push((l.variant_id, batch_id, l.quantity, l.unit_cost));
     }
     let ids: Vec<Uuid> = variants.keys().copied().collect();
-    lock_balances(&mut tx, &[b.warehouse_id], &ids).await?;
+    stock::lock(&mut tx, &[b.warehouse_id], &ids).await?;
+    for (i, l) in b.lines.iter().enumerate() {
+        if l.batch_id.is_none() && l.batch.is_none() && may_lack_batch(&mut tx, &b, l).await? {
+            continue;
+        }
+        variants[&l.variant_id]
+            .check_batch(l.batch_id.is_some() || l.batch.is_some(), format!("lines[{i}].batch"))?;
+    }
     lines.sort_by_key(|l| (l.0, l.1));
 
     let id = Uuid::now_v7();

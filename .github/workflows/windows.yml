@@ -30,7 +30,9 @@ jobs:
       - name: Build
         run: BUSINESSOS_PAYLOAD="$(cygpath -w "$PWD/payload.tar.gz")" cargo build --locked --release -p businessos-local
       - name: Use it like its owner
-        run: python apps/local/smoke.py target/release/BusinessOS.exe
+        run: |
+          python apps/local/smoke.py target/release/BusinessOS.exe
+          python apps/local/smoke.py target/release/BusinessOS.exe "અશ્વિન पटेल José"
       - name: Collect
         run: mkdir out && cp target/release/BusinessOS.exe apps/local/windows/* out/ && sha256sum out/BusinessOS.exe
       - name: Try the batch files

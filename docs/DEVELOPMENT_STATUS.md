@@ -14,7 +14,7 @@ As of 2026-12-28. "Verified" means the orchestrator ran the check; evidence is i
 | Docker: web, database, API, marketing, backup, restore | Verified running |
 | Guided server installation, daily backup, update | Verified in Docker with a local certificate; not yet on a rented server with a real domain |
 | Admin web app | Verified in a browser on the production build, desktop and phone width |
-| Independent QA and security review | Done; 11 defects fixed; two agents reviewed the fixes, and what they found is fixed (QA_REPORT.md) |
+| Independent QA and security review | Done; 11 defects fixed; two more reviews of the fixes, the last including the Windows program and the server scripts; what they found is fixed except one low item (QA_REPORT.md) |
 | Field and offline POS app (`apps/field`) | Verified on Linux in the real window; receipt printing untested |
 | Android app | Built (64-bit, Android 8+); sign-in, key store, bill, sync and restart verified in an emulator; screens and real phones untested |
 | Single program for one Windows PC (`apps/local`) | Built and used on Windows by GitHub Actions (sale, restart, crash, backup, restore); no marketing, no other devices |

@@ -18,8 +18,10 @@ jobs:
     steps:
       - run: |
           [[ $RUN =~ ^[0-9]+$ && $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "check the inputs"; exit 1; }
-          read -r name result commit < <(gh api "repos/$GH_REPO/actions/runs/$RUN" --jq '"\(.path) \(.conclusion) \(.head_sha)"')
+          read -r name result commit branch event repo < <(gh api "repos/$GH_REPO/actions/runs/$RUN" --jq '"\(.path) \(.conclusion) \(.head_sha) \(.head_branch) \(.event) \(.head_repository.full_name)"')
           [[ $name == .github/workflows/windows.yml && $result == success ]] || { echo "not a passed Windows build: $name $result"; exit 1; }
+          # Only what was reviewed and merged.
+          [[ $branch == main && $event != pull_request* && $repo == "$GH_REPO" ]] || { echo "not a build of main: $branch $event $repo"; exit 1; }
           gh run download "$RUN" --name BusinessOS-Windows --dir BusinessOS
           test -f BusinessOS/BusinessOS.exe
           zip -qr BusinessOS-Windows.zip BusinessOS

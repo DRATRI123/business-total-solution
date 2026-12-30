@@ -135,7 +135,7 @@ pub(super) async fn insert(tx: &mut Tx, s: &Session, i: NewInvoice<'_>, sold: &[
         let mut q = QueryBuilder::new(
             "INSERT INTO invoice_items (id, organization_id, invoice_id, line_no, variant_id, batch_id, description, hsn_code,
                batch_no, expiry_date, quantity, unit_price, price_includes_tax, discount_percent, gst_rate,
-               discount, taxable, cgst, sgst, igst, line_total, unit_cost, cost, sold_short) ",
+               discount, taxable, cgst, sgst, igst, line_total, unit_cost, cost, sold_short, shortfall_id) ",
         );
         q.push_values(chunk.iter().enumerate(), |mut b, (n, (l, part, a))| {
             let batch = part.batch_id.and_then(|id| batches.get(&id));
@@ -165,7 +165,8 @@ pub(super) async fn insert(tx: &mut Tx, s: &Session, i: NewInvoice<'_>, sold: &[
                         .round_dp_with_strategy(4, RoundingStrategy::MidpointAwayFromZero),
                 )
                 .push_bind(part.cost)
-                .push_bind(part.short);
+                .push_bind(part.shortfall.is_some())
+                .push_bind(part.shortfall);
         });
         q.build().execute(&mut **tx).await?;
     }

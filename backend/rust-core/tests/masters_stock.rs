@@ -384,7 +384,7 @@ async fn a_batchless_shortfall_can_be_cleared(pool: PgPool) {
     .await
     .unwrap();
     // Costed at the purchase price until it arrives.
-    assert_eq!((sold[0][0].short, sold[0][0].cost), (true, dec!(120)));
+    assert_eq!((sold[0][0].shortfall.is_some(), sold[0][0].cost), (true, dec!(120)));
     stock::post_shortfall_cost(&mut tx, &s, "2026-06-01".parse().unwrap(), (src.ref_id, "test"), dec!(120))
         .await
         .unwrap();
