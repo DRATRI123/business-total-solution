@@ -53,6 +53,49 @@ fn home() -> Result<PathBuf> {
     Ok(local.context("no folder for application data")?.join("BusinessOS"))
 }
 
+/// PostgreSQL's tools cannot read a path with letters outside the PC's own code page, such as a user name in Gujarati.
+/// Windows has a second, plain name for such a folder.
+fn plain(dir: PathBuf) -> Result<PathBuf> {
+    if !cfg!(windows) || dir.to_string_lossy().is_ascii() {
+        return Ok(dir);
+    }
+    let mut c = Command::new("cmd");
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::raw_arg(
+        &mut c,
+        r#"/d /v:on /c for %I in ("!BUSINESSOS_FOLDER!") do @echo %~sI"#,
+    );
+    let out = c.env("BUSINESSOS_FOLDER", &dir).output()?;
+    let short = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
+    ensure!(
+        short.to_string_lossy().is_ascii() && short.is_dir(),
+        "the database cannot work in {}. Create a folder with an English name, for example C:\\BusinessOS, and set the \
+         environment variable BUSINESSOS_HOME to it",
+        dir.display()
+    );
+    Ok(short)
+}
+
+/// The names and sizes of all files, to notice a folder that is not complete.
+fn contents(dir: &Path) -> Result<String> {
+    fn add(dir: &Path, prefix: &str, to: &mut Vec<String>) -> Result<()> {
+        for entry in fs::read_dir(dir)? {
+            let entry = entry?;
+            let name = format!("{prefix}/{}", entry.file_name().to_string_lossy());
+            if entry.file_type()?.is_dir() {
+                add(&entry.path(), &name, to)?;
+            } else if name != "/contents.txt" {
+                to.push(format!("{} {name}\n", entry.metadata()?.len()));
+            }
+        }
+        Ok(())
+    }
+    let mut all = vec![];
+    add(dir, "", &mut all)?;
+    all.sort();
+    Ok(all.concat())
+}
+
 /// Unpacks this version's programs once and removes those of earlier versions.
 fn unpack(home: &Path) -> Result<PathBuf> {
     ensure!(
@@ -61,13 +104,20 @@ fn unpack(home: &Path) -> Result<PathBuf> {
     );
     let id: String = Sha256::digest(PAYLOAD)[..6].iter().map(|b| format!("{b:02x}")).collect();
     let dir = home.join(format!("app-{id}"));
-    if !dir.exists() {
+    let complete =
+        |dir: &Path| Some(fs::read_to_string(dir.join("contents.txt")).ok()? == contents(dir).ok()?);
+    if complete(&dir) != Some(true) {
         println!("Preparing the first start of this version ...");
+        if dir.exists() {
+            fs::remove_dir_all(&dir).context("replacing incomplete program files; restart the computer")?;
+        }
         let partial = home.join("app.partial");
         if partial.exists() {
             fs::remove_dir_all(&partial)?;
         }
         tar::Archive::new(flate2::read::GzDecoder::new(PAYLOAD)).unpack(&partial)?;
+        fs::write(partial.join("contents.txt"), contents(&partial)?)?;
+        backup::sync(&partial)?;
         rename(&partial, &dir)?;
     }
     for entry in fs::read_dir(home)?.flatten() {
@@ -140,11 +190,16 @@ async fn closed() -> Result<()> {
     Ok(())
 }
 
+fn newest_migration() -> String {
+    db::MIGRATOR.iter().map(|m| m.version).max().unwrap_or_default().to_string()
+}
+
 async fn serve(home: &Path, app_dir: &Path, postgres: &Postgres, secrets: Secrets) -> Result<()> {
     let database_url = postgres.prepare(&secrets).await?;
     let database = db::Db::connect(&database_url, 10).await?;
     db::MIGRATOR.run(database.pool()).await.context("updating the database")?;
     database.ensure_rls_applies().await?;
+    fs::write(home.join("data/version.txt"), newest_migration())?;
     let config = Config {
         database_url,
         bind: String::new(),
@@ -157,7 +212,7 @@ async fn serve(home: &Path, app_dir: &Path, postgres: &Postgres, secrets: Secret
         db_max_connections: 10,
     };
     let first = config.allow_signup;
-    let router = web::router(app(AppState::new(database, config)), &app_dir.join("web"));
+    let router = web::router(app(AppState::new(database, config)), &app_dir.join("web"), first);
     let listener = listen().await?;
     let url = format!("http://127.0.0.1:{}", listener.local_addr()?.port());
     let entry = if first { format!("{url}/register") } else { url.clone() };
@@ -176,8 +231,10 @@ fn run() -> Result<()> {
     let mut args = std::env::args_os().skip(1);
     let command = args.next().map(|a| a.to_string_lossy().into_owned()).unwrap_or_default();
     let home = home()?;
+    fs::create_dir_all(&home)?;
+    let home = plain(home)?;
     let (data, backups, logs) = (home.join("data"), home.join("backups"), home.join("logs"));
-    for dir in [&home, &backups, &logs] {
+    for dir in [&backups, &logs] {
         fs::create_dir_all(dir)?;
     }
     let lock = OpenOptions::new().create(true).truncate(false).write(true).open(home.join("lock"))?;
@@ -191,6 +248,9 @@ fn run() -> Result<()> {
     }
     let _ = fs::remove_file(home.join("address.txt"));
 
+    if command != "restore" {
+        backup::recover(&data)?;
+    }
     let app_dir = unpack(&home)?;
     let postgres = Postgres::new(&app_dir, &data, &logs)?;
     // Left over when this program was killed.
@@ -200,7 +260,6 @@ fn run() -> Result<()> {
     match command.as_str() {
         "" => {}
         "backup" => {
-            ensure!(data.exists(), "there is nothing to back up yet");
             println!("Backup: {}", backup::create(&data, &backups)?.display());
             return Ok(());
         }
@@ -216,8 +275,19 @@ fn run() -> Result<()> {
     }
 
     println!("BusinessOS is starting ...");
-    if data.join("pg").exists() && backup::due(&backups)? {
-        println!("Daily backup: {}", backup::create(&data, &backups)?.display());
+    // What the database was last updated to. There is no way back from an update but a backup.
+    let version_file = data.join("version.txt");
+    let version = newest_migration();
+    if data.join("pg").exists() {
+        if fs::read_to_string(&version_file).ok().as_deref() != Some(&version) {
+            let made = backup::create(&data, &backups).context("the backup before the update failed")?;
+            println!("Backup before the update: {}", made.display());
+        } else if backup::due(&backups)? {
+            match backup::create(&data, &backups) {
+                Ok(made) => println!("Daily backup: {}", made.display()),
+                Err(e) => eprintln!("\n  WARNING: TODAY'S BACKUP FAILED: {e:#}\n  Is the disk full?\n"),
+            }
+        }
     }
     fs::create_dir_all(&data)?;
     let secrets = secrets(&data)?;

@@ -33,6 +33,7 @@ erDiagram
   invoices ||--o{ payment_allocations : settled_by
   journal_entries ||--|{ journal_lines : has
   stock_balances ||--o{ stock_movements : explained_by
+  stock_shortfalls |o--o| invoice_items : "cost of goods sold before they arrived"
   segments ||--o{ campaigns : targets
   campaigns ||--o{ campaign_messages : sends
 ```

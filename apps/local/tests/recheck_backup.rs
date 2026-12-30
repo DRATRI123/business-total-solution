@@ -133,6 +133,47 @@ fn a_damaged_backup_is_refused() {
     assert!(result.is_err(), "restored without complaint, first record now: {}", &table[..14]);
 }
 
+/// A restore cut short at any point ends with the backup or the data from before, never with nothing.
+#[test]
+fn an_interrupted_restore_is_finished() {
+    let f = Folder::new("interrupted");
+    // Between the two renames.
+    fs::create_dir_all(f.0.join("restoring")).unwrap();
+    fs::rename(f.data(), f.0.join("restoring/data")).unwrap();
+    fs::create_dir_all(f.0.join("data-before-20260101-000000/pg")).unwrap();
+    backup::recover(&f.data()).unwrap();
+    assert!(f.data().join("pg/PG_VERSION").exists() && !f.0.join("restoring").exists());
+    // While unpacking: what is there is not complete.
+    fs::create_dir_all(f.0.join("restoring.partial/data/pg")).unwrap();
+    backup::recover(&f.data()).unwrap();
+    assert!(f.data().join("pg/table").exists() && !f.0.join("restoring.partial").exists());
+    // Only the data from before is left.
+    fs::remove_dir_all(f.data()).unwrap();
+    let problem = backup::recover(&f.data()).unwrap_err().to_string();
+    assert!(problem.contains("data-before-20260101-000000"), "{problem}");
+}
+
+/// Several copies of one day do not push out the days before.
+#[test]
+fn many_copies_in_a_day_keep_the_other_days() {
+    let f = Folder::new("many");
+    for n in 1..=13 {
+        f.put(&format!("businessos-202601{n:02}-000000.tar.gz"), 1000);
+        f.put(&format!("businessos-202601{n:02}-120000.tar.gz"), 1000);
+    }
+    let today = chrono::Utc::now().format("%Y%m%d");
+    for n in 0..20 {
+        f.put(&format!("businessos-{today}-0000{n:02}.tar.gz"), 1);
+    }
+    backup::create(&f.data(), &f.backups()).unwrap();
+    let left: Vec<_> = fs::read_dir(f.backups())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .filter(|n| n.contains("-202601"))
+        .collect();
+    assert!(left.len() == 13 && left.iter().all(|n| n.contains("-120000")), "{left:?}");
+}
+
 /// A truncated copy is refused and the present data stays.
 #[test]
 fn a_truncated_backup_changes_nothing() {

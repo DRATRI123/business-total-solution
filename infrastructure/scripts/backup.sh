@@ -9,11 +9,14 @@ keep=${2:-14}
 db=${PGDATABASE:-businessos}
 mkdir -p "$dir"
 file="$dir/$db-$(date -u +%Y%m%dT%H%M%SZ).dump"
+# What a failed run left behind; a run that was killed could not tidy up.
+find "$dir" -name "$db-*.dump.partial" -mmin +1440 -delete
+trap 'rm -f "$file.partial"' EXIT
 pg_dump --format=custom --file="$file.partial" "$db"
 
 check="${db}_restore_check_$$"
 createdb "$check"
-trap 'dropdb --if-exists "$check"' EXIT
+trap 'rm -f "$file.partial"; dropdb --if-exists "$check"' EXIT
 pg_restore --exit-on-error --no-owner --dbname="$check" "$file.partial"
 for table in organizations invoices journal_lines stock_movements; do
   want=$(pg_restore --data-only --table="$table" --file=- "$file.partial" | awk '/^COPY /{c=1;next} /^\\\.$/{c=0} c{n++} END{print n+0}')

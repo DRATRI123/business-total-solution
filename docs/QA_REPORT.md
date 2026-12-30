@@ -15,7 +15,27 @@ performance figures were not measured again. Still open:
 - Bills of a till that was offline for more than 31 days are refused unless someone with `accounting.read` is signed in on it.
 - PERF-3 and the points under "Low", except `statement_timeout` (now 60 seconds).
 
-### Second review
+### Third review (30 December 2026)
+Two reviewers who had not written the code attacked the fixes of the second review, the Windows program and the server scripts.
+Their tests stay in the suite (`recheck_*`). All of the following is fixed unless it says otherwise.
+
+| Severity | Finding | Now |
+|---|---|---|
+| High | Goods sold before they arrived came back at today's average cost, not their own: profit could be overstated | Each such sale learns its real cost (`stock_shortfalls`) |
+| High | Windows: a restore cut short by a power failure started an empty business | The next start finishes the restore, or refuses and says where the data is |
+| High | Windows: a damaged backup was restored without a word | The checksum is read before anything is moved, and every new backup is read back |
+| High | Windows: a wrong PC clock stopped the backups or deleted the new one | Times in the future do not count; the new copy always stays |
+| Medium | A bill during a product's first delivery was not matched with it; deliveries and returns could deadlock with bills | All stock work locks its goods first, in one order |
+| Medium | Windows: a full disk prevented the start; other files in the backup folder were deleted; no backup before an update | A warning; only our own names, 14 days; always one before an update |
+| Medium | Windows: user names in Gujarati or Hindi letters | The plain name of the folder is used; tested on Windows with such a folder |
+| Medium | `install.sh` could finish without a business; failed server backups piled up; a failed update could stop the site; any build could be published | Each stops with a message, tidies up, or is refused |
+| Low | Returned early sales of batch goods could not be written off or transferred; sign-up stayed open until a restart; incomplete program files | Fixed |
+| Low | Books kept before migration 0007 can differ from the stock value by rounding | Listed in the audit log (`stock_value.differs_from_books`); not posted |
+| Low | Closing the books during heavy trade makes others wait up to 2.4 s | Open: nothing fails, and closing is rare |
+
+Not covered: a real power cut, a rented server, and `update.sh` against running containers.
+
+## Second review
 Tests: `review_money*.rs` and `review_access*.rs` in `backend/rust-core/tests`, `review_access_sync.rs` in `crates/offline-core/tests`.
 
 | Severity | Found | Now |

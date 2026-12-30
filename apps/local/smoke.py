@@ -15,7 +15,8 @@ from pathlib import Path
 
 EXE = str(Path(sys.argv[1]).resolve())
 WINDOWS = os.name == "nt"
-home = Path(tempfile.mkdtemp(prefix="Business OS ")) / "data folder"
+# The second argument is a folder name, such as the user name of a customer.
+home = Path(tempfile.mkdtemp(prefix="Business OS ")) / (sys.argv[2] if len(sys.argv) > 2 else "data folder")
 env = {**os.environ, "BUSINESSOS_HOME": str(home), "BUSINESSOS_NO_BROWSER": "1"}
 LOGIN = {"email": "owner@example.test", "password": "correct horse battery"}
 url = token = ""

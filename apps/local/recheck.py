@@ -340,6 +340,8 @@ def a_process_id_used_again() -> None:
     try:
         p = s.start()
         stop(p)
+    except AssertionError:
+        pass  # refusing to start is safe
     finally:
         assert other.poll() is None, "it ended somebody else's program"
 

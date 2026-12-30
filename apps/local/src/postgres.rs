@@ -2,12 +2,12 @@
 
 use std::{
     fs,
-    net::TcpListener,
+    net::{TcpListener, TcpStream},
     path::{Path, PathBuf},
     process::{Command, Stdio},
 };
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use sqlx::{Connection, PgConnection};
 
 use crate::Secrets;
@@ -75,8 +75,21 @@ impl Postgres {
     }
 
     pub fn is_running(&self) -> Result<bool> {
-        Ok(self.data.exists()
-            && self.command("pg_ctl").arg("status").arg("-D").arg(&self.data).status()?.success())
+        if !self.data.exists()
+            || !self.command("pg_ctl").arg("status").arg("-D").arg(&self.data).status()?.success()
+        {
+            return Ok(false);
+        }
+        // Off Windows, pg_ctl only looks whether a process has that number, and stopping signals it. Ours answers.
+        let pid = fs::read_to_string(self.data.join("postmaster.pid")).unwrap_or_default();
+        let port = pid.lines().nth(3).and_then(|p| p.trim().parse::<u16>().ok()).unwrap_or_default();
+        for _ in 0..40 {
+            if TcpStream::connect(("127.0.0.1", port)).is_ok() {
+                return Ok(true);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(250));
+        }
+        bail!("the database did not end properly. Restart the computer")
     }
 
     pub fn start(&self) -> Result<()> {

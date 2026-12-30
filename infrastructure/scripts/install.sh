@@ -25,7 +25,7 @@ if ! docker compose version &>/dev/null; then
   DEBIAN_FRONTEND=noninteractive apt-get install -yq docker.io docker-compose-v2 docker-buildx
 fi
 docker info &>/dev/null || die "Docker is not running"
-for tool in curl python3; do command -v "$tool" >/dev/null || die "$tool is missing"; done
+for tool in curl python3 openssl; do command -v "$tool" >/dev/null || die "$tool is missing"; done
 
 memory_mb=$(awk '/^(MemTotal|SwapTotal)/{s+=$2} END{print int(s/1024)}' /proc/meminfo)
 if ((memory_mb < 3800)) && [[ ! -e /swapfile ]]; then
@@ -55,6 +55,9 @@ domain=$(setting SITE_ADDRESS)
 db_name=$(setting APP_DB_NAME)
 db_name=${db_name:-businessos}
 [[ -n $domain ]] || die "SITE_ADDRESS in .env is empty"
+for key in POSTGRES_PASSWORD APP_DB_PASSWORD JWT_SECRET MARKETING_LINK_SECRET; do
+  [[ -n $(setting "$key") ]] || die "$key in .env is empty"
+done
 [[ $(setting ALLOW_SIGNUP) != true ]] || die "ALLOW_SIGNUP is true in .env; set it to false"
 
 if [[ -z $(docker compose ps -q web) ]] && ss -Hltn '( sport = :80 or sport = :443 )' | grep -q .; then
@@ -67,7 +70,9 @@ say "Preparing the database"
 docker compose up -d --wait db
 docker compose run --rm migrate </dev/null
 
-if [[ $(sql "SELECT count(*) FROM organizations") == 0 ]]; then
+businesses=$(sql "SELECT count(*) FROM organizations") || die "the database does not answer: docker compose logs db"
+[[ $businesses =~ ^[0-9]+$ ]] || die "the database gave an unexpected answer: $businesses"
+if [[ $businesses == 0 ]]; then
   say "Your business"
   setup=businessos-setup
   docker rm -f "$setup" &>/dev/null || true
