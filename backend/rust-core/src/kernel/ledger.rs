@@ -4,7 +4,11 @@ use chrono::NaiveDate;
 use rust_decimal::Decimal;
 use uuid::Uuid;
 
-use crate::{auth::Session, db::Tx, error::ApiResult};
+use crate::{
+    auth::Session,
+    db::Tx,
+    error::{ApiError, ApiResult},
+};
 
 macro_rules! accounts {
     ($($v:ident = $code:literal, $name:literal, $kind:literal;)*) => {
@@ -68,12 +72,54 @@ pub struct Entry<'a> {
     pub lines: Vec<Posting>,
 }
 
+fn books(org: Uuid) -> String {
+    format!("{org}:books")
+}
+
+/// Nothing can be posted on or before `until` once this commits; waits for postings in progress. Returns the date
+/// it replaces.
+pub async fn close_books(tx: &mut Tx, org: Uuid, until: Option<NaiveDate>) -> ApiResult<Option<NaiveDate>> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(books(org))
+        .execute(&mut **tx)
+        .await?;
+    let before =
+        sqlx::query_scalar("SELECT books_closed_until FROM organizations WHERE id = app_current_org()")
+            .fetch_one(&mut **tx)
+            .await?;
+    sqlx::query("UPDATE organizations SET books_closed_until = $1 WHERE id = app_current_org()")
+        .bind(until)
+        .execute(&mut **tx)
+        .await?;
+    Ok(before)
+}
+
+async fn require_open(tx: &mut Tx, org: Uuid, date: NaiveDate) -> ApiResult<()> {
+    sqlx::query("SELECT pg_advisory_xact_lock_shared(hashtextextended($1, 0))")
+        .bind(books(org))
+        .execute(&mut **tx)
+        .await?;
+    let closed: Option<NaiveDate> =
+        sqlx::query_scalar("SELECT books_closed_until FROM organizations WHERE id = app_current_org()")
+            .fetch_one(&mut **tx)
+            .await?;
+    match closed.filter(|c| date <= *c) {
+        Some(c) => Err(ApiError::conflict(
+            "PERIOD_CLOSED",
+            format!("the books are closed up to {c}; {date} cannot be changed"),
+        )),
+        None => Ok(()),
+    }
+}
+
 /// Zero lines are dropped. An unbalanced entry is a bug and fails the transaction.
 pub async fn post(tx: &mut Tx, s: &Session, e: Entry<'_>) -> ApiResult<()> {
     let sum: Decimal = e.lines.iter().map(|l| l.amount).sum();
     if !sum.is_zero() {
         return Err(anyhow!("unbalanced journal entry for {} {}: {sum}", e.ref_type, e.ref_id).into());
     }
+    // Also when there is nothing to post: a free bill is still a document of its day.
+    require_open(tx, s.org_id, e.date).await?;
     let id = Uuid::now_v7();
     let lines: Vec<_> = e.lines.iter().filter(|l| !l.amount.is_zero()).collect();
     if lines.is_empty() {

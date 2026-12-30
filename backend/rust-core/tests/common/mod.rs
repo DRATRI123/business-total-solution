@@ -6,8 +6,9 @@ use axum::{
     body::Body,
     http::{HeaderMap, Request, StatusCode},
 };
-use businessos_server::{AppState, app, auth::hash_password, config::Config, db::Db};
+use businessos_server::{AppState, app, auth::hash_password, config::Config, db::Db, kernel::validate};
 use http_body_util::BodyExt;
+use rust_decimal::Decimal;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
@@ -53,6 +54,12 @@ pub async fn send(router: &Router, req: Request<Body>) -> (StatusCode, HeaderMap
     (status, headers, body)
 }
 
+/// A GSTIN of `state` with a correct check digit.
+pub fn gstin(state: &str) -> String {
+    let stem = format!("{state}AAPFU0939F1Z");
+    ('0'..='9').chain('A'..='Z').map(|c| format!("{stem}{c}")).find(|g| validate::is_gstin(g)).unwrap()
+}
+
 impl TestApp {
     /// Fresh organization in state 24, signed in as its owner.
     pub async fn new(pool: PgPool) -> Self {
@@ -61,7 +68,7 @@ impl TestApp {
     }
 
     pub async fn register(router: Router, pool: PgPool, email: &str) -> Self {
-        let body = json!({"organization_name": "Test Pharma", "state_code": "24", "gstin": null,
+        let body = json!({"organization_name": "Test Pharma", "state_code": "24", "gstin": gstin("24"),
             "full_name": "Owner", "email": email, "password": PASSWORD});
         let req = Request::post("/api/v1/auth/register").header("content-type", "application/json");
         let (status, _, v) = send(&router, req.body(body.to_string().into()).unwrap()).await;
@@ -105,7 +112,13 @@ impl TestApp {
         Self::from_session(self.router.clone(), self.pool.clone(), &v)
     }
 
-    pub async fn call(&self, method: &str, path: &str, key: Option<&str>, body: Option<Value>) -> (StatusCode, Value) {
+    pub async fn call(
+        &self,
+        method: &str,
+        path: &str,
+        key: Option<&str>,
+        body: Option<Value>,
+    ) -> (StatusCode, Value) {
         let mut req = Request::builder()
             .method(method)
             .uri(format!("/api/v1{path}"))
@@ -137,9 +150,20 @@ impl TestApp {
         v
     }
     /// Request that must fail with this status and error code.
-    pub async fn fails(&self, method: &str, path: &str, body: Option<Value>, status: u16, code: &str) -> Value {
+    pub async fn fails(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<Value>,
+        status: u16,
+        code: &str,
+    ) -> Value {
         let (s, v) = self.call(method, path, None, body).await;
-        assert_eq!((s.as_u16(), v["error"]["code"].as_str().unwrap_or("")), (status, code), "{method} {path}: {v}");
+        assert_eq!(
+            (s.as_u16(), v["error"]["code"].as_str().unwrap_or("")),
+            (status, code),
+            "{method} {path}: {v}"
+        );
         v
     }
 
@@ -157,11 +181,40 @@ impl TestApp {
             ("invoice items add up",
              "SELECT count(*) FROM invoices i WHERE i.grand_total <> i.taxable_total+i.cgst_total+i.sgst_total+i.igst_total+i.round_off
               OR i.taxable_total <> (SELECT sum(taxable) FROM invoice_items t WHERE t.invoice_id=i.id)"),
-            ("payments are not over-allocated",
-             "SELECT count(*) FROM payments p WHERE p.amount < (SELECT coalesce(sum(a.amount),0) FROM payment_allocations a WHERE a.payment_id=p.id)"),
+            ("payments are not over-used",
+             "SELECT count(*) FROM payments p WHERE p.amount < (SELECT coalesce(sum(a.amount),0) FROM payment_allocations a WHERE a.payment_id=p.id)
+              + (SELECT coalesce(sum(u.amount),0) FROM advance_uses u WHERE u.from_payment_id=p.id)"),
+            ("credit notes are not over-used",
+             "SELECT count(*) FROM credit_notes n WHERE n.grand_total < n.settled_on_invoice
+              + (SELECT coalesce(sum(u.amount),0) FROM advance_uses u WHERE u.from_credit_note_id=n.id)"),
+            ("invoices are settled by receipts, advances and credit notes",
+             "SELECT count(*) FROM invoices i WHERE i.amount_settled <> (SELECT coalesce(sum(a.amount),0) FROM payment_allocations a WHERE a.invoice_id=i.id)
+              + (SELECT coalesce(sum(u.amount),0) FROM advance_uses u WHERE u.invoice_id=i.id)
+              + (SELECT coalesce(sum(n.settled_on_invoice),0) FROM credit_notes n WHERE n.invoice_id=i.id)"),
+            ("refunds are taken from advances",
+             "SELECT count(*) FROM payments p JOIN parties c ON c.id=p.party_id WHERE p.direction='out' AND c.kind='customer'
+              AND p.amount <> (SELECT coalesce(sum(u.amount),0) FROM advance_uses u WHERE u.refund_payment_id=p.id)"),
+            ("advances stay with their customer",
+             "SELECT count(*) FROM advance_uses u LEFT JOIN payments p ON p.id=u.from_payment_id LEFT JOIN credit_notes n ON n.id=u.from_credit_note_id
+              LEFT JOIN invoices i ON i.id=u.invoice_id LEFT JOIN payments r ON r.id=u.refund_payment_id
+              WHERE coalesce(p.party_id, n.customer_id) <> coalesce(i.customer_id, r.party_id)"),
         ] {
             let bad: i64 = sqlx::query_scalar(sql).fetch_one(&mut *tx).await.unwrap();
             assert_eq!(bad, 0, "{what}");
         }
+    }
+
+    /// The inventory account is, to the paisa, the value of the goods on hand.
+    pub async fn assert_stock_value_booked(&self) {
+        let mut tx = Db::new(self.pool.clone()).tenant(self.org).await.unwrap();
+        let (account, value, off): (Decimal, Decimal, i64) = sqlx::query_as(
+            "SELECT (SELECT coalesce(sum(l.debit-l.credit),0) FROM journal_lines l JOIN accounts a ON a.id=l.account_id WHERE a.code='1200'),
+                    (SELECT coalesce(sum(value),0) FROM stock_balances),
+                    (SELECT count(*) FROM stock_balances WHERE on_hand = 0 AND value <> 0 OR on_hand > 0 AND value < 0)",
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        assert_eq!((account, off), (value, 0), "inventory account, balances with an impossible value");
     }
 }

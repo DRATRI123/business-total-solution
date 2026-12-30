@@ -62,7 +62,10 @@ pub async fn replay<B: Serialize, R: DeserializeOwned>(
     .await?;
     let Some((user, stored, response)) = row else { return Ok(None) };
     if user != s.user_id || stored != hash(body)? {
-        return Err(ApiError::conflict("IDEMPOTENCY_MISMATCH", "this key was already used for a different request"));
+        return Err(ApiError::conflict(
+            "IDEMPOTENCY_MISMATCH",
+            "this key was already used for a different request",
+        ));
     }
     Ok(Some(serde_json::from_value(response).map_err(anyhow::Error::from)?))
 }

@@ -1,0 +1,16 @@
+@import "tailwindcss";
+@import "@businessos/ui/theme.css";
+@source "../../../packages/ui/src";
+@custom-variant dark (&:where([data-theme="dark"] *));
+
+/* Whatever is scrolled to or focused stays clear of the bars at the top and, on phones, the bottom. */
+html {
+  scroll-padding-block: 8rem 5rem;
+}
+
+@media print {
+  html,
+  body {
+    background: #fff !important;
+  }
+}

@@ -7,7 +7,8 @@
 ## Conventions
 - Base path `/api/v1`. JSON only. `Authorization: Bearer <access token>` unless marked public.
 - Ids are UUIDs (v7 from the server). Clients may generate them where an input has `id`.
-- **Money, quantities and rates are JSON strings** (`"1250.50"`). Never parse them into floats for arithmetic.
+- **Money, quantities and rates are JSON strings** (`"1250.50"`). Never parse them into floats for arithmetic, and do not
+  rely on trailing zeros (zero may arrive as `"0"`): format on display.
 - Timestamps are RFC 3339 UTC. Dates are `YYYY-MM-DD` in the organization's timezone.
 - Lists take `q`, `page`, `per_page` plus the filters shown, and return `Page<T>`. Newest first unless stated.
 - `PUT` replaces the whole resource. Versioned resources need the `version` that was read.
@@ -22,6 +23,8 @@
 | 404 | NOT_FOUND | also for records of another organization, or not visible to the caller |
 | 409 | DUPLICATE, VERSION_CONFLICT, INVALID_STATE, IDEMPOTENCY_MISMATCH | |
 | 409 | INSUFFICIENT_STOCK, CREDIT_LIMIT_EXCEEDED, CUSTOMER_NOT_APPROVED | business refusals |
+| 409 | PERIOD_CLOSED | the books are closed up to a later date than the document's |
+| 409 | SYNC_RESET | the pull cursor belongs to a database that has since been restored, or the user's readable records changed; drop the cursor and resync fully |
 | 409 | RETRY | lock contention; safe to retry |
 | 422 | VALIDATION_FAILED | `fields` maps field to problem |
 | 429 | RATE_LIMITED | |
@@ -96,7 +99,11 @@ A user can never grant permissions they do not hold, edit a system role, or remo
 |---|---|---|
 | GET `/payments?direction=&party_id=&method=` | Page\<Payment\> | payments.read |
 | POST `/payments` | PaymentInput → Payment | payments.create (direction `out` also needs purchases.write or accounting.read) |
+| GET `/customers/{id}/advance` (A05) | CustomerAdvance | payments.read |
+| POST `/customers/{id}/apply-advance` (A05) | ApplyAdvanceRequest → ApplyAdvanceResult | payments.create |
 | GET `/accounting/trial-balance?as_of=` | TrialBalance | accounting.read |
+| GET `/accounting/closed-period` | ClosedPeriod | accounting.read |
+| PUT `/accounting/closed-period` | ClosedPeriod -> ClosedPeriod | accounting.close |
 | GET `/reports/dashboard?from=&to=` | DashboardSummary | reports.read |
 | GET `/reports/gst-summary?from=&to=` | GstSummary | reports.read |
 | GET `/reports/receivables-aging` | array of ReceivableAgingRow | reports.read |
@@ -106,10 +113,13 @@ A user can never grant permissions they do not hold, edit a system role, or remo
 |---|---|---|
 | GET `/visits?user_id=&customer_id=&from=&to=`; POST | VisitInput → Visit | visits.create (own only without visits.read_all) |
 | GET, POST `/sync/devices` | DeviceInput → Device (GET: array) | pos.sell |
+| PUT `/sync/devices/{id}` | DeviceUpdate → Device | sync.manage |
 | POST `/sync/push` | PushRequest → PushResponse | per mutation, same as the online route |
 | GET `/sync/pull?cursor=&limit=` | PullResponse | products.read; entities the caller may not read are omitted |
 | GET `/sync/stock?warehouse_id=` | array of StockLevel | inventory.read |
 | GET `/sync/rejected`; POST `/sync/rejected/{mutation_id}/resolve` | Page\<RejectedMutation\>; ResolveRejectedRequest → 204 | sync.manage |
+
+A customer also appears in `/sync/pull` whenever their ledger balance moves, so offline credit checks stay current.
 
 ## Changing the contract
 Propose in your completion report. Agent 00 edits `crates/contracts` and this file together, regenerates

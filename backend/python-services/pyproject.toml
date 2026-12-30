@@ -1,0 +1,68 @@
+[project]
+name = "businessos-services"
+version = "0.1.0"
+description = "BusinessOS marketing API, campaign worker and sales insights"
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "aiosmtplib>=5.1.5",
+    "fastapi>=0.169.1",
+    "httpx>=0.29.0",
+    "polars>=2.2.0",
+    "psycopg-pool>=3.3.4",
+    "psycopg[binary]>=3.3.11",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+    "pyjwt>=2.15.1",
+    "uvicorn>=0.58.0",
+]
+
+[project.scripts]
+marketing-api = "businessos_services.api.app:main"
+marketing-worker = "businessos_services.worker:main"
+
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "businessos_services"
+
+[tool.ruff]
+line-length = 110
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "S", "ASYNC", "SIM", "RUF", "PT", "C4", "DTZ", "RET", "PL"]
+# E501: ruff format wraps code; long SQL and HTML strings stay as they are.
+# S608: mypy proves the point instead, psycopg only accepts LiteralString and sql.Composed queries.
+ignore = ["E501", "S608", "PLR2004", "PLR0913", "PLR0911", "RUF001"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S", "PLR0917", "ASYNC109", "ASYNC110"]
+
+[tool.mypy]
+strict = true
+python_version = "3.13"
+files = ["src", "tests"]
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+addopts = "--strict-markers"
+
+[dependency-groups]
+dev = [
+    "aiosmtpd>=1.4.6",
+    "mypy>=2.5.0",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.8",
+    "trustme>=1.2.1",
+]

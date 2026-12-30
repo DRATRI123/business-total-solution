@@ -1,4 +1,4 @@
-use std::net::SocketAddr;
+use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 
 use axum::{
     extract::{ConnectInfo, FromRequestParts, State},
@@ -6,7 +6,9 @@ use axum::{
     response::{AppendHeaders, IntoResponse, Response},
 };
 use businessos_contracts::{
-    auth::{LoginRequest, Me, Organization, RefreshRequest, RegisterOrganizationRequest, SessionResponse, User},
+    auth::{
+        LoginRequest, Me, Organization, RefreshRequest, RegisterOrganizationRequest, SessionResponse, User,
+    },
     permissions::DEFAULT_ROLES,
 };
 use serde_json::json;
@@ -26,7 +28,17 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(me))
 }
 
+/// The caller's address for counting attempts. One IPv6 customer has a whole /64, so that counts as one.
 struct ClientIp(String);
+
+fn counted(address: &str) -> String {
+    match address.parse::<IpAddr>().map(|ip| ip.to_canonical()) {
+        Ok(IpAddr::V6(ip)) => format!("{}/64", Ipv6Addr::from(u128::from(ip) >> 64 << 64)),
+        Ok(ip) => ip.to_string(),
+        Err(_) => "unknown".into(),
+    }
+}
+
 impl FromRequestParts<AppState> for ClientIp {
     type Rejection = std::convert::Infallible;
     async fn from_request_parts(p: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
@@ -35,7 +47,7 @@ impl FromRequestParts<AppState> for ClientIp {
             p.headers.get("x-forwarded-for")?.to_str().ok()?.rsplit(',').next().map(|s| s.trim().to_owned())
         });
         let peer = p.extensions.get::<ConnectInfo<SocketAddr>>().map(|c| c.0.ip().to_string());
-        Ok(Self(forwarded.flatten().or(peer).unwrap_or_default()))
+        Ok(Self(counted(&forwarded.flatten().or(peer).unwrap_or_default())))
     }
 }
 
@@ -122,13 +134,24 @@ fn cookie(state: &AppState, value: &str, max_age: i64) -> HeaderValue {
 }
 
 fn refresh_cookie(headers: &HeaderMap) -> Option<String> {
-    headers.get_all(header::COOKIE).iter().filter_map(|v| v.to_str().ok()).flat_map(|v| v.split(';')).find_map(
-        |c| c.trim().strip_prefix(COOKIE)?.strip_prefix('=').filter(|v| !v.is_empty()).map(str::to_owned),
-    )
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(';'))
+        .find_map(|c| {
+            c.trim().strip_prefix(COOKIE)?.strip_prefix('=').filter(|v| !v.is_empty()).map(str::to_owned)
+        })
 }
 
 /// Native apps get the refresh token in the body, browsers only as an HttpOnly cookie.
-fn respond(state: &AppState, headers: &HeaderMap, status: StatusCode, refresh: String, me: Me) -> ApiResult<Response> {
+fn respond(
+    state: &AppState,
+    headers: &HeaderMap,
+    status: StatusCode,
+    refresh: String,
+    me: Me,
+) -> ApiResult<Response> {
     let (access_token, expires_at) =
         tokens::issue_access(&state.config.jwt_secret, me.user.id, me.organization.id)?;
     let native = is_native(headers);
@@ -175,13 +198,15 @@ async fn register(
     for (name, permissions) in DEFAULT_ROLES {
         let id = Uuid::now_v7();
         owner_role.get_or_insert(id);
-        sqlx::query("INSERT INTO roles (id, organization_id, name, is_system, permissions) VALUES ($1,$2,$3,true,$4)")
-            .bind(id)
-            .bind(org)
-            .bind(name)
-            .bind(permissions.iter().map(|p| p.to_string()).collect::<Vec<_>>())
-            .execute(&mut *tx)
-            .await?;
+        sqlx::query(
+            "INSERT INTO roles (id, organization_id, name, is_system, permissions) VALUES ($1,$2,$3,true,$4)",
+        )
+        .bind(id)
+        .bind(org)
+        .bind(name)
+        .bind(permissions.iter().map(|p| p.to_string()).collect::<Vec<_>>())
+        .execute(&mut *tx)
+        .await?;
     }
     for a in ledger::Account::ALL {
         sqlx::query("INSERT INTO accounts (id, organization_id, code, name, kind) VALUES ($1,$2,$3,$4,$5)")
@@ -229,6 +254,21 @@ async fn register(
     respond(&state, &headers, StatusCode::CREATED, refresh, me)
 }
 
+/// The active user with this e-mail address and password, their organization and the hash that was checked.
+async fn check_login(state: &AppState, email: &str, password: String) -> ApiResult<(Uuid, Uuid, String)> {
+    let mut tx = state.db.auth_scope().await?;
+    let row: Option<(Uuid, Uuid, String)> = sqlx::query_as(
+        "SELECT id, organization_id, password_hash FROM users WHERE lower(email) = $1 AND is_active",
+    )
+    .bind(email)
+    .fetch_optional(&mut *tx)
+    .await?;
+    drop(tx);
+    let hash = row.as_ref().map(|r| r.2.clone());
+    let ok = verify_password(password, hash).await?;
+    row.filter(|_| ok).ok_or(ApiError::Unauthorized)
+}
+
 #[utoipa::path(post, path = "/auth/login", tag = "auth", security(()), request_body = LoginRequest,
     responses((status = 200, body = SessionResponse), (status = "4XX", body = ErrorBody)))]
 async fn login(
@@ -239,29 +279,37 @@ async fn login(
 ) -> ApiResult<Response> {
     let email = b.email.trim().to_lowercase();
     let (by_email, by_ip) = (format!("e:{email}"), format!("i:{ip}"));
-    state.login_limiter.check(&by_email, 10)?;
-    state.login_limiter.check(&by_ip, 100)?;
-    if b.password.len() > 1024 {
+    if b.password.len() > 1024 || email.len() > 254 {
         return Err(ApiError::Unauthorized);
     }
-    let mut tx = state.db.auth_scope().await?;
-    let row: Option<(Uuid, Uuid, String)> = sqlx::query_as(
-        "SELECT id, organization_id, password_hash FROM users WHERE lower(email) = $1 AND is_active",
-    )
-    .bind(&email)
-    .fetch_optional(&mut *tx)
-    .await?;
-    drop(tx);
-    let hash = row.as_ref().map(|r| r.2.clone());
-    let ok = verify_password(b.password, hash).await?;
-    let Some((user, org, _)) = row.filter(|_| ok) else {
-        state.login_limiter.fail(&by_email);
-        state.login_limiter.fail(&by_ip);
-        return Err(ApiError::Unauthorized);
-    };
-    state.login_limiter.clear(&by_email);
+    state.login_limiter.take(&by_ip, 100)?;
+    state.login_limiter.take(&by_email, 10)?;
+    let checked = check_login(&state, &email, b.password).await;
+    match &checked {
+        Err(ApiError::Unauthorized) => {}
+        Ok(_) => {
+            state.login_limiter.clear(&by_email);
+            state.login_limiter.give_back(&by_ip);
+        }
+        // Nothing was learned about the password.
+        Err(_) => {
+            state.login_limiter.give_back(&by_email);
+            state.login_limiter.give_back(&by_ip);
+        }
+    }
+    let (user, org, checked) = checked?;
     let mut tx = state.db.tenant(org).await?;
-    sqlx::query("UPDATE users SET last_login_at = now() WHERE id = $1").bind(user).execute(&mut *tx).await?;
+    // The password may have been changed, or the user deactivated, since it was checked.
+    let current = sqlx::query(
+        "UPDATE users SET last_login_at = now() WHERE id = $1 AND password_hash = $2 AND is_active",
+    )
+    .bind(user)
+    .bind(checked)
+    .execute(&mut *tx)
+    .await?;
+    if current.rows_affected() == 0 {
+        return Err(ApiError::Unauthorized);
+    }
     let refresh = tokens::issue_refresh(&mut tx, org, user, Uuid::now_v7()).await?;
     let me = load_me(&mut tx, org, user).await?;
     tx.commit().await?;

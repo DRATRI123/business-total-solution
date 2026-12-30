@@ -1,0 +1,86 @@
+# Full stack on one machine. See docs/DEPLOYMENT.md.
+name: businessos
+
+x-app-env: &app-env
+  DATABASE_URL: postgres://businessos:${APP_DB_PASSWORD:?set in .env}@db:5432/${APP_DB_NAME:-businessos}
+  JWT_SECRET: ${JWT_SECRET:?set in .env}
+
+# Without limits the logs would fill the disk.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "5" }
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+    volumes:
+      - db:/var/lib/postgresql/data
+      - ./infrastructure/docker/init-role.sh:/docker-entrypoint-initdb.d/10-role.sh:ro
+      - ./infrastructure/scripts:/scripts:ro
+      - ./backups:/backups
+    healthcheck:
+      test: pg_isready -U postgres && psql -U postgres -d businessos -c 'select 1' >/dev/null
+      interval: 5s
+      retries: 20
+
+  migrate:
+    image: businessos-server
+    build: { context: ., dockerfile: infrastructure/docker/server.Dockerfile }
+    command: ["migrate"]
+    environment: *app-env
+    depends_on: { db: { condition: service_healthy } }
+
+  server:
+    image: businessos-server
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      <<: *app-env
+      BIND_ADDR: 0.0.0.0:8080
+      ALLOW_SIGNUP: ${ALLOW_SIGNUP:-false}
+      SECURE_COOKIES: ${SECURE_COOKIES:-true}
+      TRUST_PROXY: "true"
+      LOG_FORMAT: json
+    depends_on: { migrate: { condition: service_completed_successfully } }
+
+  marketing:
+    image: businessos-marketing
+    build: { context: ., dockerfile: infrastructure/docker/marketing.Dockerfile }
+    restart: unless-stopped
+    logging: *logging
+    command: ["marketing-api"]
+    environment: &marketing-env
+      <<: *app-env
+      MARKETING_BIND_ADDR: 0.0.0.0:8090
+      MARKETING_PUBLIC_URL: ${MARKETING_PUBLIC_URL:-}
+      MARKETING_LINK_SECRET: ${MARKETING_LINK_SECRET:-}
+    env_file: [{ path: .env.marketing, required: false }]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+
+  marketing-worker:
+    image: businessos-marketing
+    restart: unless-stopped
+    logging: *logging
+    command: ["marketing-worker"]
+    environment: *marketing-env
+    env_file: [{ path: .env.marketing, required: false }]
+    depends_on: { marketing: { condition: service_started } }
+
+  web:
+    build: { context: ., dockerfile: infrastructure/docker/web.Dockerfile }
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    ports: ["80:80", "443:443"]
+    volumes: [caddy:/data]
+    depends_on: [server, marketing]
+
+volumes:
+  db:
+  caddy:

@@ -1,0 +1,10 @@
+**/target
+**/node_modules
+**/dist
+**/.venv
+**/__pycache__
+.git
+.claude
+**/.env
+**/.env.*
+backups

@@ -30,6 +30,19 @@ impl Supply {
     }
 }
 
+/// The registration a warehouse trades under: its own, or the organization's when in the same state.
+pub fn registration<'a>(
+    warehouse: (Option<&'a str>, &str),
+    organization: (Option<&'a str>, &str),
+) -> Option<&'a str> {
+    warehouse.0.or(if warehouse.1 == organization.1 { organization.0 } else { None })
+}
+
+/// Only a registered seller may charge GST.
+pub fn sale_rate(seller_gstin: Option<&str>, product_rate: Decimal) -> Decimal {
+    if seller_gstin.is_some() { product_rate } else { Decimal::ZERO }
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct LineInput {
     pub quantity: Decimal,
@@ -164,10 +177,14 @@ mod tests {
 
     #[test]
     fn exclusive_price() {
-        let a = compute_line(&line(dec!(10), dec!(100), false, dec!(10), dec!(12)), Supply::IntraState).unwrap();
-        assert_eq!((a.gross, a.discount, a.taxable, a.cgst, a.sgst, a.igst, a.total),
-            (dec!(1000), dec!(100), dec!(900), dec!(54), dec!(54), dec!(0), dec!(1008)));
-        let b = compute_line(&line(dec!(10), dec!(100), false, dec!(10), dec!(12)), Supply::InterState).unwrap();
+        let a =
+            compute_line(&line(dec!(10), dec!(100), false, dec!(10), dec!(12)), Supply::IntraState).unwrap();
+        assert_eq!(
+            (a.gross, a.discount, a.taxable, a.cgst, a.sgst, a.igst, a.total),
+            (dec!(1000), dec!(100), dec!(900), dec!(54), dec!(54), dec!(0), dec!(1008))
+        );
+        let b =
+            compute_line(&line(dec!(10), dec!(100), false, dec!(10), dec!(12)), Supply::InterState).unwrap();
         assert_eq!((b.igst, b.cgst, b.total), (dec!(108), dec!(0), dec!(1008)));
     }
 
@@ -207,7 +224,12 @@ mod tests {
 
     #[test]
     fn totals_round_to_rupee() {
-        let l = LineAmounts { gross: dec!(10.50), taxable: dec!(10.50), total: dec!(10.50), ..Default::default() };
+        let l = LineAmounts {
+            gross: dec!(10.50),
+            taxable: dec!(10.50),
+            total: dec!(10.50),
+            ..Default::default()
+        };
         let t = document_totals(&[l]);
         assert_eq!((t.grand_total, t.round_off), (dec!(11.00), dec!(0.50)));
     }

@@ -1,0 +1,226 @@
+@import "@fontsource-variable/anek-latin/wdth.css";
+
+/*
+ * Jamun and haldi. The Indian black plum colours navigation and actions, turmeric marks what waits for a person.
+ * Status colours are kept apart from both. Type is Anek Latin (Ek Type, Mumbai); its width axis sets the
+ * hierarchy: slightly wide for figures and titles, slightly narrow for table heads.
+ */
+:root {
+  color-scheme: light;
+  --canvas: #f5f4f7;
+  --surface: #ffffff;
+  --sunken: #edebf1;
+  --ink: #221a28;
+  --ink-2: #574e5f;
+  --ink-3: #6d6475;
+  --line: #e1dde7;
+  --line-strong: #8f8599;
+  --brand: #5f2a68;
+  --brand-hover: #4a1f52;
+  --brand-soft: #f1e7f3;
+  --brand-ink: #5f2a68;
+  --on-brand: #ffffff;
+  --nav: #2f1636;
+  --nav-ink: #f3eaf5;
+  --nav-ink-2: #c7b2cd;
+  --nav-active: #4b2754;
+  --haldi: #e2a20c;
+  --haldi-soft: #fdf1d2;
+  --haldi-ink: #7a5200;
+  --ok-soft: #dcf2e5;
+  --ok-ink: #14603a;
+  --bad: #b3261e;
+  --bad-hover: #8f1d17;
+  --bad-soft: #fce6e4;
+  --bad-ink: #9d1f18;
+  --info-soft: #e2ecfb;
+  --info-ink: #20498f;
+  --series: #7a3e85;
+  --series-prev: #b9aebf;
+  --ramp-1: #c9a3d1;
+  --ramp-2: #ac76b8;
+  --ramp-3: #8e4f9a;
+  --ramp-4: #6b3275;
+  --ramp-5: #461c4e;
+  --shadow: 0 1px 2px rgb(47 22 54 / 0.08), 0 12px 32px rgb(47 22 54 / 0.16);
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #17121b;
+  --surface: #1f1924;
+  --sunken: #2a2230;
+  --ink: #f0ebf3;
+  --ink-2: #c0b6c8;
+  --ink-3: #a297ab;
+  --line: #372d3f;
+  --line-strong: #82768c;
+  --brand: #cf9edb;
+  --brand-hover: #e0b9e9;
+  --brand-soft: #3a2741;
+  --brand-ink: #dcb4e5;
+  --on-brand: #2b1231;
+  --nav: #120d15;
+  --nav-ink: #f0ebf3;
+  --nav-ink-2: #b0a3b7;
+  --nav-active: #35213c;
+  --haldi: #edb32d;
+  --haldi-soft: #3b2d0e;
+  --haldi-ink: #f3cb6a;
+  --ok-soft: #163527;
+  --ok-ink: #84d9ab;
+  --bad: #f08a82;
+  --bad-hover: #f6aaa4;
+  --bad-soft: #451c1a;
+  --bad-ink: #f7aaa4;
+  --info-soft: #1b2c49;
+  --info-ink: #a3c3f7;
+  --series: #b273c0;
+  --series-prev: #6a5f72;
+  --ramp-1: #7a4a85;
+  --ramp-2: #9a65a6;
+  --ramp-3: #b884c3;
+  --ramp-4: #d3a9db;
+  --ramp-5: #edd5f1;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 16px 40px rgb(0 0 0 / 0.5);
+}
+
+@theme inline {
+  --color-*: initial;
+  --color-white: #fff;
+  --color-black: #000;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-ink: var(--brand-ink);
+  --color-on-brand: var(--on-brand);
+  --color-nav: var(--nav);
+  --color-nav-ink: var(--nav-ink);
+  --color-nav-ink-2: var(--nav-ink-2);
+  --color-nav-active: var(--nav-active);
+  --color-haldi: var(--haldi);
+  --color-haldi-soft: var(--haldi-soft);
+  --color-haldi-ink: var(--haldi-ink);
+  --color-ok-soft: var(--ok-soft);
+  --color-ok-ink: var(--ok-ink);
+  --color-bad: var(--bad);
+  --color-bad-hover: var(--bad-hover);
+  --color-bad-soft: var(--bad-soft);
+  --color-bad-ink: var(--bad-ink);
+  --color-info-soft: var(--info-soft);
+  --color-info-ink: var(--info-ink);
+
+  --font-sans: "Anek Latin Variable", "Noto Sans", system-ui, sans-serif;
+  --text-xs: 0.78rem;
+  --text-xs--line-height: 1.4;
+  --text-sm: 0.86rem;
+  --text-sm--line-height: 1.45;
+  --text-base: 0.94rem;
+  --text-base--line-height: 1.5;
+  --text-lg: 1.1rem;
+  --text-lg--line-height: 1.35;
+  --text-xl: 1.4rem;
+  --text-xl--line-height: 1.25;
+  --text-2xl: 1.75rem;
+  --text-2xl--line-height: 1.15;
+  --text-3xl: 2.6rem;
+  --text-3xl--line-height: 1.05;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --shadow-pop: var(--shadow);
+  --breakpoint-xs: 26rem;
+}
+
+@layer base {
+  html {
+    background: var(--canvas);
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
+    color: var(--ink);
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  :focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--haldi) 40%, transparent);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@utility title-type {
+  font-stretch: 112%;
+  font-weight: 640;
+  letter-spacing: -0.012em;
+}
+@utility figure-type {
+  font-stretch: 108%;
+  font-weight: 620;
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: -0.015em;
+}
+@utility head-type {
+  font-stretch: 92%;
+  font-weight: 560;
+}
+@utility num {
+  font-variant-numeric: tabular-nums lining-nums;
+  white-space: nowrap;
+}
+/* The accountant's double rule under a final total. */
+@utility ledger-total {
+  border-bottom: 3px double currentColor;
+}
+
+@keyframes ui-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes ui-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes ui-side {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes ui-side-left {
+  from {
+    transform: translateX(-100%);
+  }
+}

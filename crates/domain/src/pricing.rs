@@ -38,10 +38,7 @@ pub fn resolve_price(
 ) -> ResolvedPrice {
     let best = |list: Option<Uuid>| {
         list.and_then(|id| {
-            breaks
-                .iter()
-                .filter(|b| b.price_list_id == id && b.min_qty <= quantity)
-                .max_by_key(|b| b.min_qty)
+            breaks.iter().filter(|b| b.price_list_id == id && b.min_qty <= quantity).max_by_key(|b| b.min_qty)
         })
     };
     for (list, source) in

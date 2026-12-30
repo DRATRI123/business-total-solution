@@ -1,0 +1,37 @@
+name: Windows program
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: "windows-${{ github.ref }}", cancel-in-progress: true }
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults: { run: { shell: bash } }
+    env:
+      # The C runtime goes into the program, so that it starts on any Windows 10 or 11.
+      RUSTFLAGS: -C target-feature=+crt-static
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: pnpm/action-setup@v4 # version: packageManager in package.json
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @businessos/admin-web build
+      - name: Pack PostgreSQL and the web app
+        run: |
+          crt=$(ls -d "/c/Program Files/Microsoft Visual Studio/"*/*/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT | tail -1)
+          python apps/local/payload.py windows payload.tar.gz "$(cygpath -w "$crt")"
+      - name: Build
+        run: BUSINESSOS_PAYLOAD="$(cygpath -w "$PWD/payload.tar.gz")" cargo build --locked --release -p businessos-local
+      - name: Use it like its owner
+        run: python apps/local/smoke.py target/release/BusinessOS.exe
+      - name: Collect
+        run: mkdir out && cp target/release/BusinessOS.exe apps/local/windows/* out/ && sha256sum out/BusinessOS.exe
+      - uses: actions/upload-artifact@v4
+        with: { name: BusinessOS-Windows, path: out, if-no-files-found: error }

@@ -12,8 +12,9 @@ use crate::{
 
 pub const REFRESH_DAYS: i64 = 30;
 const ACCESS_MINUTES: i64 = 15;
-/// Two browser tabs may refresh with the same cookie at the same moment.
-const REUSE_GRACE_SECONDS: i64 = 10;
+/// Two browser tabs may refresh at the same moment, and a phone on a poor network retries when
+/// the reply was lost.
+const REUSE_GRACE_SECONDS: i64 = 60;
 
 #[derive(Serialize, Deserialize)]
 pub struct Claims {
@@ -80,9 +81,31 @@ pub struct Rotated {
     pub token: String,
 }
 
+/// Refreshing, signing out and revoking take turns per user. Otherwise a refresh in progress could add a token
+/// that a simultaneous sign-out does not see.
+async fn lock_sessions(tx: &mut Tx, user: Uuid) -> ApiResult<()> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("sessions:{user}"))
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
+async fn lock_owner(tx: &mut Tx, token: &str) -> ApiResult<()> {
+    let user: Option<Uuid> = sqlx::query_scalar("SELECT user_id FROM refresh_tokens WHERE token_hash = $1")
+        .bind(digest(token))
+        .fetch_optional(&mut **tx)
+        .await?;
+    match user {
+        Some(user) => lock_sessions(tx, user).await,
+        None => Ok(()),
+    }
+}
+
 /// Single-use refresh tokens. Presenting a spent token means it was copied, so the whole
 /// family is revoked; `Ok(None)` tells the caller to commit that and answer 401.
 pub async fn rotate(tx: &mut Tx, token: &str) -> ApiResult<Option<Rotated>> {
+    lock_owner(tx, token).await?;
     let row: Option<Stored> = sqlx::query_as(
         "SELECT id, organization_id, user_id, family_id, expires_at, used_at, revoked_at FROM refresh_tokens WHERE token_hash = $1 FOR UPDATE",
     )
@@ -116,10 +139,12 @@ async fn revoke_family(tx: &mut Tx, family: Uuid) -> ApiResult<()> {
 }
 
 pub async fn revoke_by_token(tx: &mut Tx, token: &str) -> ApiResult<()> {
-    let family: Option<Uuid> = sqlx::query_scalar("SELECT family_id FROM refresh_tokens WHERE token_hash = $1")
-        .bind(digest(token))
-        .fetch_optional(&mut **tx)
-        .await?;
+    lock_owner(tx, token).await?;
+    let family: Option<Uuid> =
+        sqlx::query_scalar("SELECT family_id FROM refresh_tokens WHERE token_hash = $1")
+            .bind(digest(token))
+            .fetch_optional(&mut **tx)
+            .await?;
     match family {
         Some(f) => revoke_family(tx, f).await,
         None => Ok(()),
@@ -128,6 +153,7 @@ pub async fn revoke_by_token(tx: &mut Tx, token: &str) -> ApiResult<()> {
 
 /// Signs a user out everywhere (password change, deactivation).
 pub async fn revoke_user_sessions(tx: &mut Tx, user: Uuid) -> ApiResult<()> {
+    lock_sessions(tx, user).await?;
     sqlx::query("UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL")
         .bind(user)
         .execute(&mut **tx)
