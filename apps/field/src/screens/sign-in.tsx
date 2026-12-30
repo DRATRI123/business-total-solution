@@ -20,9 +20,22 @@ function Page({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+/** 127.0.0.1 is what the Windows program shows on the PC, so people type it on the phone. */
+function notHere(server: string, e: unknown): never {
+  const local = /^\s*(\w+:\/\/)?(127\.[\d.]+|localhost|\[::1\])([:/]|\s*$)/i.exec(server)?.[2];
+  const kind = (e as { detail?: { kind?: string } }).detail?.kind;
+  if (!local || kind !== "offline") throw e;
+  throw new Error(
+    `${local} always means this device itself, and no BusinessOS server runs on it. The single-computer Windows program cannot be used from a phone: enter the address of your BusinessOS server.`,
+  );
+}
+
 export function SignIn({ server }: { server: string | null }) {
   const f = useForm({ server_url: server ?? "", email: "", password: "" }, async (v) => {
-    const state = await native.signIn(v.server_url, v.email, v.password).catch(wrongPassword);
+    const state = await native
+      .signIn(v.server_url, v.email, v.password)
+      .catch((e: unknown) => notHere(v.server_url, e))
+      .catch(wrongPassword);
     queryClient.setQueryData(APP, state);
   });
   return (
