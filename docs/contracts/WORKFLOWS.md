@@ -28,7 +28,7 @@ the total from the submitted line prices and rejects a mismatch. `billed_at` dec
 Per invoice line, returned quantity may never exceed what was sold. Amounts come from `split_line` on cumulative
 quantity. The credit note that completes a full return takes the invoice's remaining value so both net to zero.
 Restocked goods go back to the original warehouse and batch at the original cost; a line that was sold before the goods
-arrived (`sold_short`) goes back at what they cost by now, because its own cost was a guess. The credit note settles the invoice
+arrived has its own row in `stock_shortfalls` and goes back at what those goods really cost; the part still owed is cancelled. The credit note settles the invoice
 up to its amount due; the rest stays as customer advance on the receivable account.
 
 ## Advances and refunds
@@ -62,8 +62,9 @@ number more than 1,000 beyond the till's last known one.
 `stock_balances.value` is the book value of a balance; their sum is the Inventory account, to the paisa. Goods leave with
 their share of it, and the last piece takes what is left. Goods sold before they arrived make the balance *without a batch*
 negative, at the known average or the purchase price. Whatever arrives next (also in a batch, except by a stock count)
-covers that first, and the difference to the real cost is posted as `shortfall_cost` and kept per product in
-`stock_cost_corrections` for the dashboard.
+covers that first, the oldest sale before the others (`stock_shortfalls`), and the difference to the real cost is posted as `shortfall_cost` and kept per product in
+`stock_cost_corrections` for the dashboard. When such goods come back they have no batch; they can be sold, written off or
+transferred that way. Every document locks its goods per warehouse (`stock::lock`) before it reads a balance.
 
 ## Journal postings (`ref_type`, unique per document)
 | Document | Debit | Credit |

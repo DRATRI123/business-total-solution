@@ -6,7 +6,7 @@ use businessos_contracts::inventory::{MovementKind, TransferRequest};
 use serde_json::json;
 
 use super::lines::{
-    MAX_LINES, QUANTITY, check_batches, load_variants, lock_balances, open_warehouse, valid_quantity,
+    MAX_LINES, QUANTITY, check_batches, has_loose_stock, load_variants, open_warehouse, valid_quantity,
 };
 use crate::{
     kernel::{today, validate::clean},
@@ -56,13 +56,16 @@ async fn create_stock_transfer(
         ));
     }
     let variants = load_variants(&mut tx, b.lines.iter().map(|l| l.variant_id)).await?;
-    for (i, l) in b.lines.iter().enumerate() {
-        variants[&l.variant_id].check_batch(l.batch_id.is_some(), format!("lines[{i}].batch_id"))?;
-    }
     let batches: Vec<_> = b.lines.iter().filter_map(|l| Some((l.variant_id, l.batch_id?))).collect();
     check_batches(&mut tx, &batches).await?;
     let ids: Vec<Uuid> = variants.keys().copied().collect();
-    lock_balances(&mut tx, &[b.from_warehouse_id, b.to_warehouse_id], &ids).await?;
+    stock::lock(&mut tx, &[b.from_warehouse_id, b.to_warehouse_id], &ids).await?;
+    for (i, l) in b.lines.iter().enumerate() {
+        if l.batch_id.is_none() && has_loose_stock(&mut tx, b.from_warehouse_id, l.variant_id).await? {
+            continue;
+        }
+        variants[&l.variant_id].check_batch(l.batch_id.is_some(), format!("lines[{i}].batch_id"))?;
+    }
 
     let id = Uuid::now_v7();
     let src = |kind| stock::Source { kind, ref_type: "stock_transfer", ref_id: id, reason: notes.as_deref() };

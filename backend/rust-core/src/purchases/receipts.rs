@@ -15,8 +15,8 @@ use sqlx::postgres::PgRow;
 use super::active_supplier;
 use crate::{
     inventory::lines::{
-        COST, MAX_LINES, QUANTITY, load_variants, lock_balances, open_warehouse, resolve_batch, valid_cost,
-        valid_quantity, validate_batch,
+        COST, MAX_LINES, QUANTITY, load_variants, open_warehouse, resolve_batch, valid_cost, valid_quantity,
+        validate_batch,
     },
     kernel::{
         ledger::{Account, credit, debit},
@@ -203,7 +203,7 @@ async fn create_goods_receipt(
         }
     }
     let ids: Vec<Uuid> = variants.keys().copied().collect();
-    lock_balances(&mut tx, &[b.warehouse_id], &ids).await?;
+    stock::lock(&mut tx, &[b.warehouse_id], &ids).await?;
 
     let id = Uuid::now_v7();
     let src =

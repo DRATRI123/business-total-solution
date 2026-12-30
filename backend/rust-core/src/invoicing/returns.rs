@@ -46,6 +46,7 @@ struct Item {
     line_total: Decimal,
     cost: Decimal,
     sold_short: bool,
+    shortfall_id: Option<Uuid>,
 }
 
 pub(crate) async fn create(
@@ -76,18 +77,13 @@ pub(crate) async fn create(
     .bind(invoice_id)
     .fetch_one(&mut **tx)
     .await?;
-    // Ordered like the stock kernel locks balances, so concurrent stock operations cannot deadlock.
     let mut items: Vec<Item> = sqlx::query_as(
-        "SELECT t.id, t.variant_id, t.batch_id, t.description, t.quantity, t.discount, t.taxable, t.cgst, t.sgst, t.igst, t.line_total, t.cost, t.sold_short,
+        "SELECT t.id, t.variant_id, t.batch_id, t.description, t.quantity, t.discount, t.taxable, t.cgst, t.sgst, t.igst, t.line_total, t.cost, t.sold_short, t.shortfall_id,
                 (SELECT coalesce(sum(c.quantity), 0) FROM credit_note_items c
                  WHERE c.organization_id = t.organization_id AND c.invoice_item_id = t.id) AS returned
-         FROM invoice_items t
-         LEFT JOIN stock_balances b ON b.organization_id = t.organization_id AND b.warehouse_id = $2
-              AND b.variant_id = t.variant_id AND b.batch_id IS NOT DISTINCT FROM t.batch_id
-         WHERE t.invoice_id = $1 ORDER BY t.variant_id, b.id, t.line_no",
+         FROM invoice_items t WHERE t.invoice_id = $1 ORDER BY t.line_no",
     )
     .bind(invoice_id)
-    .bind(invoice.warehouse_id)
     .fetch_all(&mut **tx)
     .await?;
     let position: HashMap<Uuid, usize> = items.iter().enumerate().map(|(n, i)| (i.id, n)).collect();
@@ -140,6 +136,8 @@ pub(crate) async fn create(
 
     let id = Uuid::now_v7();
     lines.sort_by_key(|l| l.0);
+    let variants: Vec<Uuid> = lines.iter().map(|l| items[l.0].variant_id).collect();
+    stock::lock(tx, &[invoice.warehouse_id], &variants).await?;
     let (mut cost, mut shortfall) = (Decimal::ZERO, Decimal::ZERO);
     for (index, r, _, line_cost) in lines.iter_mut() {
         if !r.restock {
@@ -155,6 +153,13 @@ pub(crate) async fn create(
             ref_id: id,
             reason: Some(req.reason.trim()),
         };
+        if let Some(id) = i.shortfall_id {
+            let (known, beyond) = stock::take_back(tx, s, key, id, r.quantity, source).await?;
+            *line_cost = known;
+            cost += known;
+            shortfall += beyond;
+            continue;
+        }
         if i.sold_short {
             *line_cost = stock::current_cost(tx, s, key, r.quantity).await?;
         }

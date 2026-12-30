@@ -111,7 +111,7 @@ async fn upgrade_with_invoice_numbers_that_differ_in_case(pool: PgPool) {
     old.receipt("GRN/1", "INV-1", "2026-05-01").await;
     old.receipt("GRN/2", "INV-2", "2026-05-01").await;
     old.receipt("GRN/3", "inv-1", "2026-05-02").await;
-    let result = migrate(&old.app.pool, 7..=7).await;
+    let result = migrate(&old.app.pool, 7..=8).await;
     assert!(result.is_ok(), "the server cannot be upgraded: {}", result.unwrap_err());
 }
 
@@ -120,7 +120,7 @@ async fn upgrade_of_a_registered_seller(pool: PgPool) {
     let old = before_0007(pool, true).await;
     old.receipt("GRN/1", "INV-1", "2026-03-31").await;
     let order = old.order("ORD/1", dec!(18)).await;
-    migrate(&old.app.pool, 7..=7).await.unwrap();
+    migrate(&old.app.pool, 7..=8).await.unwrap();
     let (status, i) = old.sell(order).await;
     assert_eq!((status, &i["totals"]["cgst_total"]), (201, &json!("9.00")), "{i}");
 }
@@ -130,7 +130,7 @@ async fn upgrade_of_a_registered_seller(pool: PgPool) {
 async fn upgrade_keeps_open_orders_of_an_unregistered_seller(pool: PgPool) {
     let old = before_0007(pool, false).await;
     let order = old.order("ORD/1", dec!(0)).await;
-    migrate(&old.app.pool, 7..=7).await.unwrap();
+    migrate(&old.app.pool, 7..=8).await.unwrap();
     let (status, i) = old.sell(order).await;
     assert_eq!(status, 201, "an order without GST of a seller without GSTIN: {i}");
 }
@@ -140,7 +140,7 @@ async fn upgrade_keeps_open_orders_of_an_unregistered_seller(pool: PgPool) {
 async fn upgrade_does_not_invoice_untaxed_orders_under_a_gstin(pool: PgPool) {
     let old = before_0007(pool, false).await;
     let order = old.order("ORD/1", dec!(0)).await;
-    migrate(&old.app.pool, 7..=7).await.unwrap();
+    migrate(&old.app.pool, 7..=8).await.unwrap();
     old.app.put("/organization", json!({"name": "Old", "state_code": "24", "gstin": gstin("24")})).await;
     let (status, i) = old.sell(order).await;
     assert_eq!(
