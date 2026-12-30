@@ -39,10 +39,11 @@ pub fn router(api: Router, web: &Path) -> Router {
         .layer(middleware::from_fn(only_local_names))
 }
 
+/// Not a 5xx: the web app would repeat the question before it shows the message.
 async fn no_marketing() -> Response {
     let message = "Marketing is not part of the single-computer version. It needs the server installation.";
     let body = json!({"error": {"code": "NOT_AVAILABLE", "message": message, "fields": {}}});
-    (StatusCode::NOT_IMPLEMENTED, Json(body)).into_response()
+    (StatusCode::NOT_FOUND, Json(body)).into_response()
 }
 
 /// A web site could point its own name at 127.0.0.1 and then talk to us from the user's browser.

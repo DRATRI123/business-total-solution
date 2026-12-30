@@ -2,6 +2,8 @@
 
 One Linux server with Docker Compose. Caddy is the only service with public ports; it obtains HTTPS certificates itself.
 
+For a single Windows PC without a server, see `apps/local/README.md` instead.
+
 ## What you need
 - **A server:** Ubuntu 24.04, 2 processors, 4 GB of memory, 40 GB of disk, with a public address. Choose a data centre in
   India. Any VPS provider will do.

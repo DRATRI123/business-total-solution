@@ -17,6 +17,7 @@ As of 2026-12-28. "Verified" means the orchestrator ran the check; evidence is i
 | Independent QA and security review | Done; 11 defects fixed; two agents reviewed the fixes, and what they found is fixed (QA_REPORT.md) |
 | Field and offline POS app (`apps/field`) | Verified on Linux in the real window; receipt printing untested |
 | Android app | Built (64-bit, Android 8+); sign-in, key store, bill, sync and restart verified in an emulator; screens and real phones untested |
+| Single program for one Windows PC (`apps/local`) | Built and used on Windows by GitHub Actions (sale, restart, crash, backup, restore); no marketing, no other devices |
 | Windows build of the field app | Never built |
 | Schemes, debit notes, inter-state transfer invoices | Not started |
 | Portals, online store | Not started |

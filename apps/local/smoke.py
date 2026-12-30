@@ -93,7 +93,7 @@ p = start()
 status, page = call("GET", "/register")
 assert status == 200 and "<html" in page
 assert call("GET", "/api/v1/nothing")[0] == 404
-assert call("GET", "/api/marketing/v1/campaigns")[0] == 501
+assert call("GET", "/api/marketing/v1/campaigns")[0] == 404
 assert call("GET", "/health", host="evil.example")[0] == 421
 token = api("POST", "/auth/register", {**LOGIN, "organization_name": "Test Ayurveda", "state_code": "24", "gstin": None,
                                        "full_name": "Owner"})["access_token"]
