@@ -23,6 +23,7 @@ Their tests stay in the suite (`recheck_*`). All of the following is fixed unles
 |---|---|---|
 | High | Goods sold before they arrived came back at today's average cost, not their own: profit could be overstated | Each such sale learns its real cost (`stock_shortfalls`) |
 | High | Windows: a restore cut short by a power failure started an empty business | The next start finishes the restore, or refuses and says where the data is |
+| High | Windows: opening any single invoice, product or order failed in version 0.1.0 (found while fixing the others) | Fixed; the normal-use test opens and returns a bill |
 | High | Windows: a damaged backup was restored without a word | The checksum is read before anything is moved, and every new backup is read back |
 | High | Windows: a wrong PC clock stopped the backups or deleted the new one | Times in the future do not count; the new copy always stays |
 | Medium | A bill during a product's first delivery was not matched with it; deliveries and returns could deadlock with bills | All stock work locks its goods first, in one order |

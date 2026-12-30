@@ -4,15 +4,14 @@ use std::{path::Path, sync::Arc};
 
 use axum::{
     Json, Router,
-    body::Body,
     extract::{Request, State},
     http::{HeaderValue, Method, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::any,
 };
 use serde_json::json;
 use tokio::sync::Mutex;
+use tower::ServiceExt;
 use tower_http::{
     services::{ServeDir, ServeFile},
     set_header::SetResponseHeaderLayer,
@@ -33,13 +32,27 @@ pub fn router(api: Router, web: &Path, open: bool) -> Router {
         .layer(set(header::X_CONTENT_TYPE_OPTIONS, "nosniff"))
         .layer(set(header::X_FRAME_OPTIONS, "DENY"))
         .layer(set(header::REFERRER_POLICY, "strict-origin-when-cross-origin"));
-    let api = api.into_service::<Body>();
-    Router::new()
-        .route_service("/api/v1/{*rest}", api.clone())
-        .route_service("/health", api)
-        .route("/api/{*rest}", any(no_marketing))
-        .fallback_service(web)
-        .layer(middleware::from_fn(only_local_names))
+    // Not as routes: their wildcard would count as one more path parameter in the API's handlers.
+    let parts = Parts { api, web };
+    Router::new().fallback(dispatch).with_state(parts).layer(middleware::from_fn(only_local_names))
+}
+
+#[derive(Clone)]
+struct Parts {
+    api: Router,
+    web: Router,
+}
+
+async fn dispatch(State(parts): State<Parts>, request: Request) -> Response {
+    let path = request.uri().path();
+    let to = if path.starts_with("/api/v1/") || path == "/health" {
+        parts.api
+    } else if path.starts_with("/api/") {
+        return no_marketing();
+    } else {
+        parts.web
+    };
+    to.oneshot(request).await.into_response()
 }
 
 /// The server decides about sign-up when it starts; here it ends with the first business.
@@ -58,7 +71,7 @@ async fn one_business(State(open): State<Arc<Mutex<bool>>>, request: Request, ne
 }
 
 /// Not a 5xx: the web app would repeat the question before it shows the message.
-async fn no_marketing() -> Response {
+fn no_marketing() -> Response {
     let message = "Marketing is not part of the single-computer version. It needs the server installation.";
     let body = json!({"error": {"code": "NOT_AVAILABLE", "message": message, "fields": {}}});
     (StatusCode::NOT_FOUND, Json(body)).into_response()
