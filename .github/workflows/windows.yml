@@ -33,5 +33,25 @@ jobs:
         run: python apps/local/smoke.py target/release/BusinessOS.exe
       - name: Collect
         run: mkdir out && cp target/release/BusinessOS.exe apps/local/windows/* out/ && sha256sum out/BusinessOS.exe
+      - name: Try the batch files
+        shell: pwsh
+        env: { BUSINESSOS_HOME: "${{ runner.temp }}\\bat test", BUSINESSOS_NO_BROWSER: "1" }
+        run: |
+          function Fail($why) { Write-Host "FAILED: $why"; exit 1 }
+          $text = "" | cmd /c '"apps\local\windows\Start BusinessOS.bat"' | Out-String
+          if ($LASTEXITCODE -ne 1 -or $text -notmatch "separate download") { Fail "no help without the program: $text" }
+          cmd /c '"out\Start BusinessOS.bat"'
+          $address = "$env:BUSINESSOS_HOME\address.txt"
+          foreach ($i in 1..120) { if (Test-Path $address) { break }; Start-Sleep 1 }
+          if (-not (Test-Path $address)) { Fail "it did not start" }
+          Invoke-WebRequest "$(Get-Content $address)/health" | Out-Null
+          Stop-Process -Name BusinessOS -Force; Start-Sleep 2
+          "" | cmd /c '"out\Back up.bat"'
+          $backup = Get-ChildItem "$env:BUSINESSOS_HOME\backups\*.tar.gz" | Select-Object -First 1
+          if (-not $backup) { Fail "no backup" }
+          "" | cmd /c "`"out\Restore.bat`" `"$($backup.FullName)`""
+          if (-not (Test-Path "$env:BUSINESSOS_HOME\data-before-*")) { Fail "not restored" }
+          Write-Host "the batch files work"
+          exit 0
       - uses: actions/upload-artifact@v4
         with: { name: BusinessOS-Windows, path: out, if-no-files-found: error }
