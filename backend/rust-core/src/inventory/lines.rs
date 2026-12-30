@@ -76,18 +76,16 @@ pub(crate) async fn load_variants(
     Ok(rows.into_iter().map(|v| (v.id, v)).collect())
 }
 
-/// Locks existing balances up front in the kernel's order, so documents that touch the same
-/// goods in different sequences (or opposite transfers) queue instead of deadlocking.
-pub(crate) async fn lock_balances(tx: &mut Tx, warehouses: &[Uuid], variants: &[Uuid]) -> ApiResult<()> {
-    sqlx::query(
-        "SELECT id FROM stock_balances WHERE warehouse_id = ANY($1) AND variant_id = ANY($2)
-         ORDER BY variant_id, id FOR UPDATE",
+/// Whether goods of a batch-tracked product lie there without a batch: sold before they arrived, then returned.
+/// The goods must be locked.
+pub(crate) async fn has_loose_stock(tx: &mut Tx, warehouse: Uuid, variant: Uuid) -> ApiResult<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM stock_balances WHERE warehouse_id = $1 AND variant_id = $2 AND batch_id IS NULL AND on_hand > 0)",
     )
-    .bind(warehouses)
-    .bind(variants)
-    .execute(&mut **tx)
-    .await?;
-    Ok(())
+    .bind(warehouse)
+    .bind(variant)
+    .fetch_one(&mut **tx)
+    .await?)
 }
 
 /// 404 unless every (variant, batch) pair exists.
@@ -138,7 +136,7 @@ pub(crate) async fn resolve_batch(
     .execute(&mut **tx)
     .await?;
     let (id, mfg, expiry, mrp): (Uuid, Option<NaiveDate>, Option<NaiveDate>, Option<Decimal>) = sqlx::query_as(
-        "SELECT id, mfg_date, expiry_date, mrp FROM batches WHERE variant_id = $1 AND batch_no = $2 FOR UPDATE",
+        "SELECT id, mfg_date, expiry_date, mrp FROM batches WHERE variant_id = $1 AND batch_no = $2 FOR NO KEY UPDATE",
     )
     .bind(variant)
     .bind(no)

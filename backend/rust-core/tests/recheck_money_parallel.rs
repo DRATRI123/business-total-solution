@@ -239,6 +239,8 @@ async fn random_clients_below_zero(pool: PgPool) {
     assert!(s.broken.is_empty(), "{:#?}", s.broken);
     k.app().assert_books_consistent().await;
     k.app().assert_stock_value_booked().await;
+    k.assert_early_sales_costed().await;
+    assert!(!s.outcomes.keys().any(|o| o.contains("RETRY")), "deadlocks");
     let over = k
         .shop
         .count(

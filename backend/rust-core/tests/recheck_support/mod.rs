@@ -134,3 +134,23 @@ impl Desk {
 pub fn batch_json(no: &str) -> Value {
     json!({"batch_no": no, "expiry_date": "2030-01-31"})
 }
+
+/// What is owed equals the balances below zero, and cost of goods equals what the goods still sold really cost.
+const EARLY_SALES_WRONG: &str = "SELECT
+  (SELECT count(*) FROM (SELECT warehouse_id, variant_id, least(on_hand, 0) AS q, CASE WHEN on_hand < 0 THEN value ELSE 0 END AS c
+      FROM stock_balances WHERE batch_id IS NULL) b
+    FULL JOIN (SELECT warehouse_id, variant_id, sum(open_quantity) AS q, sum(open_cost) AS c FROM stock_shortfalls GROUP BY 1, 2) o
+      USING (warehouse_id, variant_id)
+    WHERE coalesce(b.q, 0) + coalesce(o.q, 0) <> 0 OR coalesce(b.c, 0) + coalesce(o.c, 0) <> 0)
++ (SELECT count(*) FROM (SELECT
+      (SELECT coalesce(sum(l.debit - l.credit), 0) FROM journal_lines l JOIN accounts a ON a.id = l.account_id WHERE a.code = '5000')
+    - (SELECT coalesce(sum(cost), 0) FROM invoice_items WHERE shortfall_id IS NULL)
+    - (SELECT coalesce(sum(open_cost + known_cost), 0) FROM stock_shortfalls)
+    + (SELECT coalesce(sum(c.cost), 0) FROM credit_note_items c JOIN invoice_items t ON t.id = c.invoice_item_id WHERE t.shortfall_id IS NULL)
+      AS wrong) x WHERE wrong <> 0)";
+
+impl Desk {
+    pub async fn assert_early_sales_costed(&self) {
+        assert_eq!(self.shop.count(EARLY_SALES_WRONG).await, 0, "cost of goods sold before they arrived");
+    }
+}

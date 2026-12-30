@@ -97,6 +97,30 @@ async fn returned_early_sales_can_be_written_off(pool: PgPool) {
     assert_eq!(status, 201, "5 pieces without a batch cannot be written off: {r}");
 }
 
+/// Three early sales, one returned while still owed; deliveries go to the oldest first, each at its own cost.
+#[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
+async fn deliveries_go_to_the_oldest_sale(pool: PgPool) {
+    let k = Desk::new(pool).await;
+    let v = k.tracked("A", "0", "20", false).await;
+    let first = k.sell(v, "3").await;
+    let second = k.sell(v, "3").await;
+    let third = k.sell(v, "3").await;
+    k.receive(v, Some("B1"), "4", "10").await; // 3 for the first, 1 for the second; 5 still owed at 10
+    assert_eq!(k.books().await, (dec!(-50), dec!(90)));
+    k.give_back(&second, 0, dec!(1)).await; // was still owed
+    assert_eq!(k.books().await, (dec!(-40), dec!(80)));
+    k.receive(v, Some("B2"), "10", "7").await; // 1 for the second, 3 for the third
+    k.assert_early_sales_costed().await;
+    assert_eq!(k.books().await, (dec!(42), dec!(68)));
+    k.give_back(&second, 0, dec!(2)).await;
+    assert_eq!(k.books().await, (dec!(59), dec!(51)));
+    k.give_back(&third, 0, dec!(3)).await;
+    k.give_back(&first, 0, dec!(3)).await;
+    k.assert_early_sales_costed().await;
+    k.app().assert_stock_value_booked().await;
+    assert_eq!(k.books().await, (dec!(110), dec!(0)), "everything came back");
+}
+
 /// Nothing gets a date in a closed period, by any door, and closing waits for postings in progress.
 #[sqlx::test(migrator = "businessos_server::db::MIGRATOR")]
 async fn closed_means_closed(pool: PgPool) {
@@ -302,6 +326,7 @@ async fn random_documents(pool: PgPool) {
             .entry(format!("{name} {} {}", status.as_u16(), r["error"]["code"].as_str().unwrap_or("")))
             .or_default() += 1;
         k.app().assert_stock_value_booked().await;
+        k.assert_early_sales_costed().await;
         if step % 10 == 9 {
             for (from, to) in [(today, today), (old, old), (old, today)] {
                 let (ledger, shown) = k.profits(from, to).await;

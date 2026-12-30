@@ -78,12 +78,20 @@ async fn difference(shop: &Shop) -> Decimal {
 
 /// The old server received 1000 at 1.00 and 2000 at 1.10: 3200.00 booked, 3000 at an average of 1.0667 on the shelf.
 #[sqlx::test(migrations = false)]
-async fn stock_value_equals_the_books_after_the_upgrade(pool: PgPool) {
+async fn a_difference_from_before_is_reported(pool: PgPool) {
     let shop = at_0006(pool.clone()).await;
     let a = shop.product("A", "0", "20", false).await;
     old_stock(&shop, a, "3000", "1.0667", dec!(3200)).await;
-    migrate(&pool, 7..=7).await;
-    assert_eq!(difference(&shop).await, dec!(0), "inventory account less the value of the goods");
+    migrate(&pool, 7..=8).await;
+    assert_eq!(difference(&shop).await, dec!(-0.10));
+    let reported: (Decimal, Decimal) = sqlx::query_as(
+        "SELECT (details->>'inventory_account')::numeric, (details->>'stock_value')::numeric FROM audit_log
+         WHERE action = 'stock_value.differs_from_books'",
+    )
+    .fetch_one(&mut *shop.tx().await)
+    .await
+    .unwrap();
+    assert_eq!(reported, (dec!(3200), dec!(3200.10)));
 }
 
 /// Whatever difference there was, new documents add nothing to it, also on shelves that were below zero.
@@ -93,7 +101,7 @@ async fn the_difference_does_not_grow(pool: PgPool) {
     let [a, b] = [shop.product("A", "0", "20", false).await, shop.product("B", "0", "20", false).await];
     old_stock(&shop, a, "3000", "1.0667", dec!(3200)).await;
     old_stock(&shop, b, "-5", "0", dec!(0)).await;
-    migrate(&pool, 7..=7).await;
+    migrate(&pool, 7..=8).await;
     let before = difference(&shop).await;
     let till = shop.app.post("/sync/devices", json!({"name": "Till"})).await;
     let s = json!({"name": "S", "state_code": "24", "gstin": gstin("24"), "credit_days": 0});
@@ -112,20 +120,20 @@ async fn the_difference_does_not_grow(pool: PgPool) {
     assert_eq!(owed, 1, "the 5 sold before the upgrade cost 60");
 }
 
-/// Row security and triggers are as strict after 0007 as before it, on every table.
+/// Row security and triggers are as strict after 0008 as before it, on every table.
 #[sqlx::test(migrations = false)]
 async fn guards_are_back_after_the_upgrade(pool: PgPool) {
     const RLS: &str = "SELECT string_agg(format('%s %s %s', relname, relrowsecurity, relforcerowsecurity), ';' ORDER BY relname)
-        FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' AND relname <> 'stock_cost_corrections'";
+        FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' AND relname NOT IN ('stock_cost_corrections', 'stock_shortfalls')";
     const TRIGGERS: &str = "SELECT string_agg(format('%s %s %s', tgrelid::regclass, tgname, tgenabled), ';' ORDER BY tgrelid::regclass::text, tgname)
-        FROM pg_trigger WHERE NOT tgisinternal AND tgrelid::regclass::text <> 'stock_cost_corrections'";
+        FROM pg_trigger WHERE NOT tgisinternal AND tgrelid::regclass::text NOT IN ('stock_cost_corrections', 'stock_shortfalls')";
     let shop = at_0006(pool.clone()).await;
     let read = async |sql: &'static str| sqlx::query_scalar::<_, String>(sql).fetch_one(&pool).await.unwrap();
     let before = (read(RLS).await, read(TRIGGERS).await);
-    migrate(&pool, 7..=7).await;
+    migrate(&pool, 7..=8).await;
     assert_eq!((read(RLS).await, read(TRIGGERS).await), before);
     let open: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM pg_class WHERE relname = 'stock_cost_corrections' AND NOT (relrowsecurity AND relforcerowsecurity)",
+        "SELECT count(*) FROM pg_class WHERE relname IN ('stock_cost_corrections', 'stock_shortfalls') AND NOT (relrowsecurity AND relforcerowsecurity)",
     )
     .fetch_one(&pool)
     .await
